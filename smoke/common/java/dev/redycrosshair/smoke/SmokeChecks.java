@@ -6,8 +6,10 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Properties;
 
 public final class SmokeChecks {
@@ -34,14 +36,11 @@ public final class SmokeChecks {
             Class.forName("dev.redycrosshair.RedyCrosshairIconButton");
             Class.forName("dev.redycrosshair.RedyCrosshairTargeting");
             Class<?> config = Class.forName("dev.redycrosshair.RedyCrosshairConfig");
-            int defaultColor = (int)config.getMethod("rgb").invoke(null);
-            if (defaultColor != 0xFF0000) {
-                throw new IllegalStateException("Wrong default color: " + Integer.toHexString(defaultColor));
-            }
-            requireCritConfig(config, loader);
-            requireIndicatorConfig(config, loader);
+            requirePartConfig(config, loader);
+            requireLegacyColorMigration(config, loader);
             requireDefaultBlending(config);
             requireEnabledConfig(config, loader);
+            requireTrueCenter(config, loader);
             requireMalformedConfigRecovery(config, loader);
             return new Context(requireModMenuBridge(loader), outerVersion, implementationVersion, minecraftVersion);
         } catch (ReflectiveOperationException exception) {
@@ -49,67 +48,97 @@ public final class SmokeChecks {
         }
     }
 
-    private static void requireCritConfig(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
-        int defaultCritColor = (int)config.getMethod("critRgb").invoke(null);
-        boolean defaultCritEnabled = (boolean)config.getMethod("critColorEnabled").invoke(null);
-        int defaultResolvedCritColor = (int)config.getMethod("targetRgb", boolean.class).invoke(null, true);
-        if (defaultCritEnabled || defaultCritColor != 0x0080FF || defaultResolvedCritColor != 0xFF0000) {
-            throw new IllegalStateException("Wrong default crit color behavior");
+    private static void requirePartConfig(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
+        Parts parts = new Parts(config);
+        boolean critEnabled = (boolean)config.getMethod("critColorEnabled").invoke(null);
+        if (critEnabled || !parts.is("CROSSHAIR", true, 0xFF0000) || !parts.is("BRACKETS", false, 0xFF0000)
+            || !parts.is("CRIT_CROSSHAIR", true, 0x0080FF) || !parts.is("CRIT_BRACKETS", false, 0x0080FF)
+            || parts.hud(true, false) != 0xFFFF0000 || parts.hud(false, true) != 0) {
+            throw new IllegalStateException("Wrong default part colors");
         }
         config.getMethod("setCritColorEnabled", boolean.class).invoke(null, true);
-        config.getMethod("setCritRgb", int.class).invoke(null, 0x123456);
-        int hitColor = (int)config.getMethod("targetRgb", boolean.class).invoke(null, false);
-        int critColor = (int)config.getMethod("targetRgb", boolean.class).invoke(null, true);
-        if (hitColor != 0xFF0000 || critColor != 0x123456) {
-            throw new IllegalStateException("Crit color did not take priority");
+        parts.set("BRACKETS", true, 0x00FF00);
+        parts.set("CRIT_CROSSHAIR", false, 0x0080FF);
+        parts.set("CRIT_BRACKETS", true, 0x123456);
+        if (parts.hud(false, false) != 0xFFFF0000 || parts.hud(false, true) != 0xFF00FF00
+            || parts.hud(true, false) != 0 || parts.hud(true, true) != 0xFF123456) {
+            throw new IllegalStateException("HUD did not use each part's own color");
         }
         config.getMethod("save").invoke(null);
         Properties properties = loadProperties(loader);
         if (!"true".equals(properties.getProperty("critColorEnabled"))
-            || !"#123456".equals(properties.getProperty("critColor"))) {
-            throw new IllegalStateException("Crit settings were not persisted");
+            || !"true".equals(properties.getProperty("showBrackets")) || !"#00FF00".equals(properties.getProperty("bracketsColor"))
+            || !"false".equals(properties.getProperty("critTintCrosshair"))
+            || !"#123456".equals(properties.getProperty("critBracketsColor"))) {
+            throw new IllegalStateException("Part colors were not persisted: " + properties);
         }
+        parts.reset();
         config.getMethod("setCritColorEnabled", boolean.class).invoke(null, false);
-        config.getMethod("setCritRgb", int.class).invoke(null, 0x0080FF);
         config.getMethod("load").invoke(null);
-        if (!(boolean)config.getMethod("critColorEnabled").invoke(null)
-            || (int)config.getMethod("critRgb").invoke(null) != 0x123456) {
-            throw new IllegalStateException("Crit settings were not loaded");
+        if (!(boolean)config.getMethod("critColorEnabled").invoke(null) || !parts.is("BRACKETS", true, 0x00FF00)
+            || !parts.is("CRIT_CROSSHAIR", false, 0x0080FF) || !parts.is("CRIT_BRACKETS", true, 0x123456)) {
+            throw new IllegalStateException("Part colors were not loaded");
         }
+        parts.reset();
         config.getMethod("setCritColorEnabled", boolean.class).invoke(null, false);
-        config.getMethod("setCritRgb", int.class).invoke(null, 0x0080FF);
         config.getMethod("save").invoke(null);
     }
 
-    private static void requireIndicatorConfig(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
-        if ((boolean)config.getMethod("useIndicatorStyle").invoke(null)
-            || (boolean)config.getMethod("indicatorCustomColor").invoke(null)
-            || (boolean)config.getMethod("indicatorCornersOnly").invoke(null)) {
-            throw new IllegalStateException("Wrong default indicator behavior");
-        }
-        config.getMethod("setUseIndicatorStyle", boolean.class).invoke(null, true);
-        config.getMethod("setIndicatorCustomColor", boolean.class).invoke(null, true);
-        config.getMethod("setIndicatorCornersOnly", boolean.class).invoke(null, true);
-        config.getMethod("save").invoke(null);
-        Properties properties = loadProperties(loader);
-        if (!"true".equals(properties.getProperty("useIndicatorStyle"))
-            || !"true".equals(properties.getProperty("indicatorCustomColor"))
-            || !"true".equals(properties.getProperty("indicatorCornersOnly"))) {
-            throw new IllegalStateException("Indicator settings were not persisted");
-        }
-        config.getMethod("setUseIndicatorStyle", boolean.class).invoke(null, false);
-        config.getMethod("setIndicatorCustomColor", boolean.class).invoke(null, false);
-        config.getMethod("setIndicatorCornersOnly", boolean.class).invoke(null, false);
+    private static void requireLegacyColorMigration(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
+        Parts parts = new Parts(config);
+        writeConfig(loader, "useIndicatorStyle=true\nindicatorCustomColor=true\nindicatorCornersOnly=true\ncolor=#00FF00\ncritColor=#123456\n");
         config.getMethod("load").invoke(null);
-        if (!(boolean)config.getMethod("useIndicatorStyle").invoke(null)
-            || !(boolean)config.getMethod("indicatorCustomColor").invoke(null)
-            || !(boolean)config.getMethod("indicatorCornersOnly").invoke(null)) {
-            throw new IllegalStateException("Indicator settings were not loaded");
+        if (!parts.is("CROSSHAIR", false, 0x00FF00) || !parts.is("BRACKETS", true, 0x00FF00)
+            || !parts.is("CRIT_CROSSHAIR", false, 0x123456) || !parts.is("CRIT_BRACKETS", true, 0x123456)) {
+            throw new IllegalStateException("Colored corners-only brackets were not migrated");
         }
-        config.getMethod("setUseIndicatorStyle", boolean.class).invoke(null, false);
-        config.getMethod("setIndicatorCustomColor", boolean.class).invoke(null, false);
-        config.getMethod("setIndicatorCornersOnly", boolean.class).invoke(null, false);
+        writeConfig(loader, "useIndicatorStyle=true\nindicatorCustomColor=false\ncolor=#00FF00\n");
+        config.getMethod("load").invoke(null);
+        if (!parts.is("CROSSHAIR", false, 0x00FF00) || !parts.is("BRACKETS", true, 0xFFFFFF)
+            || !parts.is("CRIT_CROSSHAIR", true, 0x0080FF) || !parts.is("CRIT_BRACKETS", true, 0x0080FF)) {
+            throw new IllegalStateException("Uncolored brackets were not migrated");
+        }
+        parts.reset();
         config.getMethod("save").invoke(null);
+    }
+
+    private static void writeConfig(FabricLoader loader, String contents) {
+        try {
+            Files.writeString(loader.getConfigDir().resolve("redycrosshair.properties"), contents);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not write configuration fixture", exception);
+        }
+    }
+
+    private record Parts(Class<?> config, Class<?> part) {
+        private Parts(Class<?> config) throws ClassNotFoundException {
+            this(config, Class.forName("dev.redycrosshair.RedyCrosshairConfig$Part"));
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private Object part(String name) {
+            return Enum.valueOf((Class)this.part, name);
+        }
+
+        private boolean is(String name, boolean on, int rgb) throws ReflectiveOperationException {
+            return (boolean)this.config.getMethod("partOn", this.part).invoke(null, part(name)) == on
+                && (int)this.config.getMethod("partRgb", this.part).invoke(null, part(name)) == rgb;
+        }
+
+        private void set(String name, boolean on, int rgb) throws ReflectiveOperationException {
+            this.config.getMethod("setPart", this.part, boolean.class, int.class).invoke(null, part(name), on, rgb);
+        }
+
+        private int hud(boolean critical, boolean brackets) throws ReflectiveOperationException {
+            return (int)this.config.getMethod("hudArgb", boolean.class, boolean.class).invoke(null, critical, brackets);
+        }
+
+        private void reset() throws ReflectiveOperationException {
+            set("CROSSHAIR", true, 0xFF0000);
+            set("BRACKETS", false, 0xFF0000);
+            set("CRIT_CROSSHAIR", true, 0x0080FF);
+            set("CRIT_BRACKETS", false, 0x0080FF);
+        }
     }
 
     private static void requireDefaultBlending(Class<?> config) throws ReflectiveOperationException {
@@ -142,6 +171,43 @@ public final class SmokeChecks {
         }
         config.getMethod("setEnabled", boolean.class).invoke(null, true);
         config.getMethod("save").invoke(null);
+    }
+
+    private static void requireTrueCenter(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
+        if ((boolean)config.getMethod("trueCenter").invoke(null)
+            || (boolean)config.getMethod("shouldUseTrueCenter").invoke(null)) {
+            throw new IllegalStateException("True center should be off by default");
+        }
+        config.getMethod("setTrueCenter", boolean.class).invoke(null, true);
+        config.getMethod("setEnabled", boolean.class).invoke(null, false);
+        if ((boolean)config.getMethod("shouldUseTrueCenter").invoke(null)) {
+            throw new IllegalStateException("Disabled Redy Crosshair still moves the crosshair");
+        }
+        config.getMethod("setEnabled", boolean.class).invoke(null, true);
+        config.getMethod("save").invoke(null);
+        config.getMethod("setTrueCenter", boolean.class).invoke(null, false);
+        config.getMethod("load").invoke(null);
+        if (!(boolean)config.getMethod("shouldUseTrueCenter").invoke(null)
+            || !"true".equals(loadProperties(loader).getProperty("trueCenter"))) {
+            throw new IllegalStateException("True center was not persisted");
+        }
+        config.getMethod("setTrueCenter", boolean.class).invoke(null, false);
+        config.getMethod("save").invoke(null);
+
+        Method offset = Class.forName("dev.redycrosshair.TrueCenter")
+            .getMethod("offset", int.class, int.class, int.class, int.class);
+        float[][] cases = {
+            {1920, 4, 232, 15, 0.5F},
+            {1920, 3, 312, 15, 1.0F / 3.0F},
+            {1366, 2, 334, 15, 0.0F},
+            {480, 2, 112, 15, 0.5F}
+        };
+        for (float[] fixture : cases) {
+            float shift = (float)offset.invoke(null, (int)fixture[0], (int)fixture[1], (int)fixture[2], (int)fixture[3]);
+            if (Math.abs(shift - fixture[4]) > 1.0E-6F) {
+                throw new IllegalStateException("Wrong true-center shift " + shift + " for " + Arrays.toString(fixture));
+            }
+        }
     }
 
     private static void requireMalformedConfigRecovery(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {

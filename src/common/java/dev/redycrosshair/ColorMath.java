@@ -58,6 +58,11 @@ public final class ColorMath {
             | Math.round(blue * 255.0F);
     }
 
+    public static int inactive(int rgb) {
+        int gray = (((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF)) / 6;
+        return (gray << 16) | (gray << 8) | gray;
+    }
+
     private static float clamp01(float value) {
         return Math.max(0.0F, Math.min(1.0F, value));
     }

@@ -16,23 +16,63 @@ public final class RedyCrosshairConfig {
     public static final int DEFAULT_RGB = 0xFF0000;
     public static final boolean DEFAULT_CRIT_COLOR_ENABLED = false;
     public static final int DEFAULT_CRIT_RGB = 0x0080FF;
-    public static final boolean DEFAULT_USE_INDICATOR_STYLE = false;
-    public static final boolean DEFAULT_INDICATOR_CUSTOM_COLOR = false;
-    public static final boolean DEFAULT_INDICATOR_CORNERS_ONLY = false;
     public static final boolean DEFAULT_DISABLE_BLENDING = true;
     public static final boolean DEFAULT_DISABLE_BLENDING_ONLY_WHILE_REDY = true;
+    public static final boolean DEFAULT_TRUE_CENTER = false;
+    public static final int OFF = 0;
     private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("redycrosshair.properties");
     private static boolean enabled = DEFAULT_ENABLED;
-    private static int rgb = DEFAULT_RGB;
     private static boolean critColorEnabled = DEFAULT_CRIT_COLOR_ENABLED;
-    private static int critRgb = DEFAULT_CRIT_RGB;
-    private static boolean useIndicatorStyle = DEFAULT_USE_INDICATOR_STYLE;
-    private static boolean indicatorCustomColor = DEFAULT_INDICATOR_CUSTOM_COLOR;
-    private static boolean indicatorCornersOnly = DEFAULT_INDICATOR_CORNERS_ONLY;
+    private static final boolean[] partOn = new boolean[Part.values().length];
+    private static final int[] partRgb = new int[Part.values().length];
     private static boolean disableBlending = DEFAULT_DISABLE_BLENDING;
     private static boolean disableBlendingOnlyWhileRedy = DEFAULT_DISABLE_BLENDING_ONLY_WHILE_REDY;
+    private static boolean trueCenter = DEFAULT_TRUE_CENTER;
+
+    public enum Part {
+        CROSSHAIR("tintCrosshair", "crosshairColor", true, DEFAULT_RGB),
+        BRACKETS("showBrackets", "bracketsColor", false, DEFAULT_RGB),
+        CRIT_CROSSHAIR("critTintCrosshair", "critCrosshairColor", true, DEFAULT_CRIT_RGB),
+        CRIT_BRACKETS("critShowBrackets", "critBracketsColor", false, DEFAULT_CRIT_RGB);
+
+        private final String onKey;
+        private final String colorKey;
+        private final boolean defaultOn;
+        private final int defaultRgb;
+
+        Part(String onKey, String colorKey, boolean defaultOn, int defaultRgb) {
+            this.onKey = onKey;
+            this.colorKey = colorKey;
+            this.defaultOn = defaultOn;
+            this.defaultRgb = defaultRgb;
+        }
+
+        public static Part of(boolean critical, boolean brackets) {
+            return values()[(critical ? 2 : 0) + (brackets ? 1 : 0)];
+        }
+
+        public boolean critical() {
+            return this == CRIT_CROSSHAIR || this == CRIT_BRACKETS;
+        }
+
+        public boolean brackets() {
+            return this == BRACKETS || this == CRIT_BRACKETS;
+        }
+
+        public boolean defaultOn() {
+            return this.defaultOn;
+        }
+
+        public int defaultRgb() {
+            return this.defaultRgb;
+        }
+    }
 
     static {
+        for (Part part : Part.values()) {
+            partOn[part.ordinal()] = part.defaultOn;
+            partRgb[part.ordinal()] = part.defaultRgb;
+        }
         load();
     }
 
@@ -47,18 +87,6 @@ public final class RedyCrosshairConfig {
         enabled = value;
     }
 
-    public static int rgb() {
-        return rgb;
-    }
-
-    public static int argb() {
-        return 0xFF000000 | rgb;
-    }
-
-    public static void setRgb(int color) {
-        rgb = color & 0xFFFFFF;
-    }
-
     public static boolean critColorEnabled() {
         return critColorEnabled;
     }
@@ -67,44 +95,22 @@ public final class RedyCrosshairConfig {
         critColorEnabled = value;
     }
 
-    public static int critRgb() {
-        return critRgb;
+    public static boolean partOn(Part part) {
+        return partOn[part.ordinal()];
     }
 
-    public static void setCritRgb(int color) {
-        critRgb = color & 0xFFFFFF;
+    public static int partRgb(Part part) {
+        return partRgb[part.ordinal()];
     }
 
-    public static int targetRgb(boolean criticalHit) {
-        return criticalHit && critColorEnabled ? critRgb : rgb;
+    public static void setPart(Part part, boolean on, int rgb) {
+        partOn[part.ordinal()] = on;
+        partRgb[part.ordinal()] = rgb & 0xFFFFFF;
     }
 
-    public static int targetArgb(boolean criticalHit) {
-        return 0xFF000000 | targetRgb(criticalHit);
-    }
-
-    public static boolean useIndicatorStyle() {
-        return useIndicatorStyle;
-    }
-
-    public static void setUseIndicatorStyle(boolean value) {
-        useIndicatorStyle = value;
-    }
-
-    public static boolean indicatorCustomColor() {
-        return indicatorCustomColor;
-    }
-
-    public static void setIndicatorCustomColor(boolean value) {
-        indicatorCustomColor = value;
-    }
-
-    public static boolean indicatorCornersOnly() {
-        return indicatorCornersOnly;
-    }
-
-    public static void setIndicatorCornersOnly(boolean value) {
-        indicatorCornersOnly = value;
+    public static int hudArgb(boolean criticalHit, boolean brackets) {
+        Part part = Part.of(criticalHit && critColorEnabled, brackets);
+        return partOn(part) ? 0xFF000000 | partRgb(part) : OFF;
     }
 
     public static boolean disableBlending() {
@@ -127,12 +133,16 @@ public final class RedyCrosshairConfig {
         return enabled && disableBlending && (!disableBlendingOnlyWhileRedy || redyActive);
     }
 
-    public static String hex() {
-        return String.format(Locale.ROOT, "#%06X", rgb);
+    public static boolean trueCenter() {
+        return trueCenter;
     }
 
-    public static String critHex() {
-        return String.format(Locale.ROOT, "#%06X", critRgb);
+    public static void setTrueCenter(boolean value) {
+        trueCenter = value;
+    }
+
+    public static boolean shouldUseTrueCenter() {
+        return enabled && trueCenter;
     }
 
     public static void load() {
@@ -143,48 +153,48 @@ public final class RedyCrosshairConfig {
         try (Reader reader = Files.newBufferedReader(PATH)) {
             properties.load(reader);
             enabled = parseBoolean(properties.getProperty("enabled"), DEFAULT_ENABLED);
-            Integer parsed = parseHex(properties.getProperty("color"));
-            if (parsed != null) {
-                rgb = parsed;
-            }
             critColorEnabled = parseBoolean(
                 properties.getProperty("critColorEnabled"),
                 DEFAULT_CRIT_COLOR_ENABLED
             );
-            Integer parsedCrit = parseHex(properties.getProperty("critColor"));
-            if (parsedCrit != null) {
-                critRgb = parsedCrit;
-            }
-            useIndicatorStyle = parseBoolean(properties.getProperty("useIndicatorStyle"), DEFAULT_USE_INDICATOR_STYLE);
-            indicatorCustomColor = parseBoolean(
-                properties.getProperty("indicatorCustomColor"),
-                DEFAULT_INDICATOR_CUSTOM_COLOR
-            );
-            indicatorCornersOnly = parseBoolean(
-                properties.getProperty("indicatorCornersOnly"),
-                DEFAULT_INDICATOR_CORNERS_ONLY
-            );
+            loadParts(properties);
             disableBlending = parseBoolean(properties.getProperty("disableBlending"), DEFAULT_DISABLE_BLENDING);
             disableBlendingOnlyWhileRedy = parseBoolean(
                 properties.getProperty("disableBlendingOnlyWhileRedy"),
                 DEFAULT_DISABLE_BLENDING_ONLY_WHILE_REDY
             );
+            trueCenter = parseBoolean(properties.getProperty("trueCenter"), DEFAULT_TRUE_CENTER);
         } catch (IOException | IllegalArgumentException exception) {
             System.err.println("[Redy Crosshair] Could not read " + PATH + ": " + exception.getMessage());
+        }
+    }
+
+    private static void loadParts(Properties properties) {
+        boolean brackets = parseBoolean(properties.getProperty("useIndicatorStyle"), false);
+        boolean coloredBrackets = parseBoolean(properties.getProperty("indicatorCustomColor"), false);
+        boolean cornersOnly = parseBoolean(properties.getProperty("indicatorCornersOnly"), false);
+        int rgb = parseHex(properties.getProperty("color"), DEFAULT_RGB);
+        int critRgb = parseHex(properties.getProperty("critColor"), DEFAULT_CRIT_RGB);
+        boolean[] legacyOn = {!brackets || coloredBrackets && !cornersOnly, brackets, !brackets || !cornersOnly, brackets};
+        int[] legacyRgb = {rgb, coloredBrackets ? rgb : 0xFFFFFF, critRgb, critRgb};
+        for (Part part : Part.values()) {
+            int index = part.ordinal();
+            partOn[index] = parseBoolean(properties.getProperty(part.onKey), legacyOn[index]);
+            partRgb[index] = parseHex(properties.getProperty(part.colorKey), legacyRgb[index]);
         }
     }
 
     public static void save() {
         Properties properties = new Properties();
         properties.setProperty("enabled", Boolean.toString(enabled));
-        properties.setProperty("color", hex());
         properties.setProperty("critColorEnabled", Boolean.toString(critColorEnabled));
-        properties.setProperty("critColor", critHex());
-        properties.setProperty("useIndicatorStyle", Boolean.toString(useIndicatorStyle));
-        properties.setProperty("indicatorCustomColor", Boolean.toString(indicatorCustomColor));
-        properties.setProperty("indicatorCornersOnly", Boolean.toString(indicatorCornersOnly));
+        for (Part part : Part.values()) {
+            properties.setProperty(part.onKey, Boolean.toString(partOn(part)));
+            properties.setProperty(part.colorKey, String.format(Locale.ROOT, "#%06X", partRgb(part)));
+        }
         properties.setProperty("disableBlending", Boolean.toString(disableBlending));
         properties.setProperty("disableBlendingOnlyWhileRedy", Boolean.toString(disableBlendingOnlyWhileRedy));
+        properties.setProperty("trueCenter", Boolean.toString(trueCenter));
         Path temporary = PATH.resolveSibling(PATH.getFileName() + ".tmp");
         try {
             Files.createDirectories(PATH.getParent());
@@ -205,7 +215,7 @@ public final class RedyCrosshairConfig {
         if (value.startsWith("#")) {
             value = value.substring(1);
         }
-        if (value.length() != 6) {
+        if (value.length() != 6 || Character.digit(value.charAt(0), 16) < 0) {
             return null;
         }
         try {
@@ -213,6 +223,11 @@ public final class RedyCrosshairConfig {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    private static int parseHex(String input, int fallback) {
+        Integer parsed = parseHex(input);
+        return parsed == null ? fallback : parsed;
     }
 
     private static boolean parseBoolean(String input, boolean fallback) {

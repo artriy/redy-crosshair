@@ -1,5 +1,6 @@
 package dev.redycrosshair.smoke;
 
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.CameraType;
@@ -32,6 +33,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector2f;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -41,10 +43,11 @@ import java.util.List;
 final class GameplayChecks {
     private static final int TARGET = 0xFFDA2741;
     private static final int CRITICAL = 0xFF297CE8;
+    private static final int BRACKETS = 0xFF3FD07A;
     private static final String[] CONFIG_NAMES = {
-        "Enabled", "Rgb", "CritColorEnabled", "CritRgb", "UseIndicatorStyle",
-        "IndicatorCustomColor", "IndicatorCornersOnly", "DisableBlending", "DisableBlendingOnlyWhileRedy"
+        "Enabled", "CritColorEnabled", "DisableBlending", "DisableBlendingOnlyWhileRedy", "TrueCenter"
     };
+    private static final String[] PART_NAMES = {"CROSSHAIR", "BRACKETS", "CRIT_CROSSHAIR", "CRIT_BRACKETS"};
     private final Minecraft client;
     private final Class<?> config;
     private final Method attackableTarget;
@@ -74,6 +77,13 @@ final class GameplayChecks {
         for (int i = 0; i < CONFIG_NAMES.length; i++) {
             String name = CONFIG_NAMES[i];
             savedConfig[i] = this.config.getMethod(Character.toLowerCase(name.charAt(0)) + name.substring(1)).invoke(null);
+        }
+        Class<?> partType = Class.forName("dev.redycrosshair.RedyCrosshairConfig$Part");
+        boolean[] savedPartOn = new boolean[PART_NAMES.length];
+        int[] savedPartRgb = new int[PART_NAMES.length];
+        for (int i = 0; i < PART_NAMES.length; i++) {
+            savedPartOn[i] = (boolean)this.config.getMethod("partOn", partType).invoke(null, part(PART_NAMES[i]));
+            savedPartRgb[i] = (int)this.config.getMethod("partRgb", partType).invoke(null, part(PART_NAMES[i]));
         }
         Entity savedTarget = this.client.crosshairPickEntity;
         Vec3 savedPosition = player.position();
@@ -111,12 +121,11 @@ final class GameplayChecks {
         Interaction interaction = new Interaction(EntityTypes.INTERACTION, this.client.level);
         try {
             set("Enabled", true);
-            set("Rgb", TARGET);
-            set("CritRgb", CRITICAL);
+            part("CROSSHAIR", true, TARGET);
+            part("BRACKETS", false, TARGET);
+            part("CRIT_CROSSHAIR", true, CRITICAL);
+            part("CRIT_BRACKETS", false, CRITICAL);
             set("CritColorEnabled", false);
-            set("UseIndicatorStyle", false);
-            set("IndicatorCustomColor", false);
-            set("IndicatorCornersOnly", false);
             set("DisableBlending", true);
             set("DisableBlendingOnlyWhileRedy", true);
             setMode.invoke(info, GameType.SURVIVAL);
@@ -203,22 +212,21 @@ final class GameplayChecks {
             render("piercing-target-precedence", RenderPipelines.GUI_TEXTURED, TARGET);
             player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
             set("CritColorEnabled", false);
-            set("UseIndicatorStyle", true);
-            render("indicator-white", RenderPipelines.GUI_TEXTURED, -1, -1);
-            set("IndicatorCustomColor", true);
-            render("indicator-custom", RenderPipelines.GUI_TEXTURED, TARGET, TARGET);
-            set("IndicatorCornersOnly", true);
-            render("indicator-corners-only", RenderPipelines.GUI_TEXTURED, -1, TARGET);
+            part("BRACKETS", true, BRACKETS);
+            render("target-crosshair-and-brackets", RenderPipelines.GUI_TEXTURED, TARGET, BRACKETS);
+            part("CROSSHAIR", false, TARGET);
+            render("target-brackets-only", RenderPipelines.GUI_TEXTURED, -1, BRACKETS);
             set("CritColorEnabled", true);
-            render("indicator-critical-corners", RenderPipelines.GUI_TEXTURED, -1, CRITICAL);
-            set("IndicatorCustomColor", false);
-            set("IndicatorCornersOnly", false);
-            render("indicator-critical-overrides-white", RenderPipelines.GUI_TEXTURED, CRITICAL, CRITICAL);
+            render("critical-own-parts", RenderPipelines.GUI_TEXTURED, CRITICAL);
+            part("CRIT_CROSSHAIR", false, CRITICAL);
+            part("CRIT_BRACKETS", true, CRITICAL);
+            render("critical-brackets-only", RenderPipelines.GUI_TEXTURED, -1, CRITICAL);
             set("Enabled", false);
-            render("disabled-indicator", RenderPipelines.CROSSHAIR, -1);
+            render("disabled-parts", RenderPipelines.CROSSHAIR, -1);
             set("Enabled", true);
             set("CritColorEnabled", false);
-            set("UseIndicatorStyle", false);
+            part("CROSSHAIR", true, TARGET);
+            part("BRACKETS", false, TARGET);
             set("DisableBlending", false);
             render("blending-enabled-target", RenderPipelines.CROSSHAIR, TARGET);
             set("DisableBlending", true);
@@ -228,7 +236,11 @@ final class GameplayChecks {
             render("blending-disabled-always", RenderPipelines.GUI_TEXTURED, -1);
             set("Enabled", false);
             render("disabled-overrides-global-blending", RenderPipelines.CROSSHAIR, -1);
-            System.out.println("REDY_RENDER_EXTRACT_OK cases=tint,crit-disabled,critical,sprint,piercing,indicator-white,indicator-custom,corners-only,critical-corners,critical-white-override,disabled,disabled-indicator,blend-active,blend-inactive,blend-always,disabled-global-blend");
+            set("TrueCenter", true);
+            requireCenter("disabled-keeps-vanilla-position", render("disabled-keeps-vanilla-position", RenderPipelines.CROSSHAIR, -1), false);
+            set("Enabled", true);
+            requireCenter("true-center", render("true-center", RenderPipelines.GUI_TEXTURED, -1), true);
+            System.out.println("REDY_RENDER_EXTRACT_OK cases=tint,crit-disabled,critical,sprint,piercing,crosshair-and-brackets,brackets-only,critical-own-parts,critical-brackets-only,disabled,disabled-parts,blend-active,blend-inactive,blend-always,disabled-global-blend,disabled-vanilla-position,true-center");
         } finally {
             player.stopRiding();
             this.client.level.setBlock(probe, savedBlock, 2);
@@ -255,6 +267,9 @@ final class GameplayChecks {
             for (int i = 0; i < CONFIG_NAMES.length; i++) {
                 set(CONFIG_NAMES[i], savedConfig[i]);
             }
+            for (int i = 0; i < PART_NAMES.length; i++) {
+                part(PART_NAMES[i], savedPartOn[i], savedPartRgb[i]);
+            }
         }
     }
 
@@ -267,7 +282,7 @@ final class GameplayChecks {
         require((boolean)this.canCriticalHit.invoke(null, this.client, target) == expected, "Critical case failed: " + name);
     }
 
-    private void render(String name, RenderPipeline pipeline, int... colors) throws ReflectiveOperationException {
+    private List<BlitRenderState> render(String name, RenderPipeline pipeline, int... colors) throws ReflectiveOperationException {
         GuiRenderState state = new GuiRenderState();
         GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(this.client, state, 0, 0);
         this.extractCrosshair.invoke(this.client.gui.hud, graphics, DeltaTracker.ZERO);
@@ -290,10 +305,42 @@ final class GameplayChecks {
             require(blit.u0() == sprite.getU0() && blit.u1() == sprite.getU1()
                 && blit.v0() == sprite.getV0() && blit.v1() == sprite.getV1(), name + ": wrong atlas sprite");
         }
+        return blits;
+    }
+
+    private void requireCenter(String name, List<BlitRenderState> blits, boolean trueCenter) {
+        Window window = this.client.getWindow();
+        int guiScale = window.getGuiScale();
+        for (BlitRenderState blit : blits) {
+            Vector2f topLeft = blit.pose().transformPosition(blit.x0(), blit.y0(), new Vector2f());
+            if (!trueCenter) {
+                require(topLeft.x == blit.x0() && topLeft.y == blit.y0(), name + ": crosshair moved off its vanilla position");
+                continue;
+            }
+            float left = topLeft.x * guiScale;
+            float top = topLeft.y * guiScale;
+            float centerX = left + (blit.x1() - blit.x0()) * guiScale / 2.0F;
+            float centerY = top + (blit.y1() - blit.y0()) * guiScale / 2.0F;
+            require(Math.abs(centerX - window.getWidth() / 2.0F) <= 0.5F
+                && Math.abs(centerY - window.getHeight() / 2.0F) <= 0.5F, name + ": crosshair center " + centerX + "," + centerY
+                + " is not the framebuffer center of " + window.getWidth() + "x" + window.getHeight());
+            require(Math.abs(left - Math.round(left)) < 1.0E-3F && Math.abs(top - Math.round(top)) < 1.0E-3F,
+                name + ": crosshair edge " + left + "," + top + " is not on a framebuffer pixel");
+        }
     }
 
     private void set(String name, Object value) throws ReflectiveOperationException {
         this.config.getMethod("set" + name, value instanceof Boolean ? boolean.class : int.class).invoke(null, value);
+    }
+
+    private void part(String name, boolean on, int rgb) throws ReflectiveOperationException {
+        Object part = part(name);
+        this.config.getMethod("setPart", part.getClass(), boolean.class, int.class).invoke(null, part, on, rgb);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object part(String name) throws ClassNotFoundException {
+        return Enum.valueOf((Class)Class.forName("dev.redycrosshair.RedyCrosshairConfig$Part"), name);
     }
 
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {

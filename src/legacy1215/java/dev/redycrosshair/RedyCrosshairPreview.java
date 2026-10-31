@@ -21,32 +21,16 @@ public final class RedyCrosshairPreview {
     private RedyCrosshairPreview() {
     }
 
-    public static void render(GuiGraphics graphics, int boxX, int boxY, RedyCrosshairPreviewState state) {
+    public static void render(GuiGraphics graphics, int boxX, int boxY, CrosshairLook look) {
         drawBox(graphics, boxX, boxY);
         graphics.flush();
 
-        boolean enabled = state.enabled();
-        boolean indicatorActive = enabled && state.indicatorActive();
-        boolean tintBase = enabled && state.tintBase();
-        boolean customColorActive = indicatorActive && state.customColorActive();
-        Function<ResourceLocation, RenderType> renderType = enabled && state.disableBlendingActive()
-            ? RenderType::guiTextured
-            : RenderType::crosshair;
+        Function<ResourceLocation, RenderType> renderType = look.solid() ? RenderType::guiTextured : RenderType::crosshair;
         int spriteX = boxX + (BOX_SIZE - SPRITE_SIZE) / 2;
         int spriteY = boxY + (BOX_SIZE - SPRITE_SIZE) / 2;
-
-        if (tintBase) {
-            graphics.blitSprite(renderType, CROSSHAIR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE, state.argb());
-        } else {
-            graphics.blitSprite(renderType, CROSSHAIR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE);
-        }
-
-        if (indicatorActive) {
-            if (customColorActive) {
-                graphics.blitSprite(renderType, INDICATOR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE, state.argb());
-            } else {
-                graphics.blitSprite(renderType, INDICATOR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE);
-            }
+        graphics.blitSprite(renderType, CROSSHAIR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE, look.crosshairArgb());
+        if (look.brackets()) {
+            graphics.blitSprite(renderType, INDICATOR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE, look.bracketArgb());
         }
     }
 

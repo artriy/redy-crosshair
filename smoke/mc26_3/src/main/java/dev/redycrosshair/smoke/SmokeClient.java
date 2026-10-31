@@ -12,6 +12,7 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.CommonComponents;
@@ -20,12 +21,15 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public final class SmokeClient implements ClientModInitializer {
+    private static final int[][] LAYOUTS = {{640, 480, 0}, {854, 480, 0}, {1280, 720, 2}};
+
     @Override
     public void onInitializeClient() {
         SmokeChecks.Context context = SmokeChecks.verify("net.minecraft.client.gui.Hud", "26.3");
@@ -61,6 +65,7 @@ public final class SmokeClient implements ClientModInitializer {
                 if (client.gui.screen() != preview) {
                     throw new IllegalStateException("Settings screen closed while rendering preview");
                 }
+                clickWidget(preview, "redycrosshair.custom");
                 AbstractWidget wheel = (AbstractWidget)preview.children().stream()
                     .filter(child -> child.getClass().getName().equals("dev.redycrosshair.ColorWheelWidget"))
                     .findFirst().orElseThrow(() -> new IllegalStateException("Settings color wheel is missing"));
@@ -90,10 +95,19 @@ public final class SmokeClient implements ClientModInitializer {
                     throw new IllegalStateException("Color wheel did not select saturated red: " + hex.getValue());
                 }
                 preview.mouseReleased(red);
-                System.out.println("REDY_COLOR_INPUT_OK wheel=click brightness=click-and-drag hex=synchronized");
+                preview.setFocused(hex);
+                if (!preview.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0))
+                    || wheel.visible || client.gui.screen() != preview
+                    || !(preview.getFocused() instanceof AbstractWidget focused
+                        && focused.getMessage().getContents() instanceof TranslatableContents text
+                        && text.getKey().equals("redycrosshair.custom"))) {
+                    throw new IllegalStateException("Enter in the hex field did not close the picker back to its custom chip");
+                }
+                System.out.println("REDY_COLOR_INPUT_OK wheel=click brightness=click-and-drag hex=synchronized picker=enter-closed");
                 return null;
             });
             capture(client, "26.3-preview.png");
+            checkLayouts(client, preview);
             System.out.println("REDY_PREVIEW_OK minecraft=26.3 screenshot=26.3-preview.png");
             onClient(client, () -> {
                 preview.onClose();
@@ -207,6 +221,100 @@ public final class SmokeClient implements ClientModInitializer {
     private static int hexRgb(EditBox input) {
         String hex = input.getValue();
         return Integer.parseInt(hex, hex.startsWith("#") ? 1 : 0, hex.length(), 16);
+    }
+
+    private static void checkLayouts(Minecraft client, Screen preview) throws Exception {
+        int savedScale = onClient(client, () -> client.options.guiScale().get());
+        int[][] sizes = new int[LAYOUTS.length + 1][];
+        System.arraycopy(LAYOUTS, 0, sizes, 0, LAYOUTS.length);
+        sizes[LAYOUTS.length] = new int[] {854, 480, savedScale};
+        String[] pickerHex = new String[1];
+        for (int i = 0; i < sizes.length; i++) {
+            int[] layout = sizes[i];
+            onClient(client, () -> {
+                client.options.guiScale().set(layout[2]);
+                client.getWindow().setWindowed(layout[0], layout[1]);
+                client.resizeGui();
+                return null;
+            });
+            await(client, () -> client.getWindow().getWidth() == layout[0] && client.getWindow().getHeight() == layout[1]
+                && client.gui.screen() == preview && preview.width == client.getWindow().getGuiScaledWidth()
+                && preview.height == client.getWindow().getGuiScaledHeight(), "window " + layout[0] + "x" + layout[1]);
+            if (i < LAYOUTS.length) {
+                String size = preview.width + "x" + preview.height;
+                if (i == 1) {
+                    onClient(client, () -> {
+                        EditBox hex = (EditBox)preview.children().stream()
+                            .filter(child -> child instanceof EditBox box && box.visible)
+                            .findFirst().orElseThrow(() -> new IllegalStateException("Picker closed during resize"));
+                        if (!hex.getValue().equals(pickerHex[0])) {
+                            throw new IllegalStateException("Picker changed from " + pickerHex[0] + " to '" + hex.getValue() + "' on resize");
+                        }
+                        requireLayout(preview, size + " picker");
+                        clickWidget(preview, "gui.back");
+                        return null;
+                    });
+                }
+                onClient(client, () -> {
+                    requireLayout(preview, size);
+                    return null;
+                });
+                Thread.sleep(500L);
+                capture(client, "26.3-preview-" + size + ".png");
+                if (i == 0) {
+                    onClient(client, () -> {
+                        clickWidget(preview, "redycrosshair.custom");
+                        requireLayout(preview, size + " picker");
+                        pickerHex[0] = ((EditBox)preview.children().stream()
+                            .filter(child -> child instanceof EditBox box && box.visible).findFirst().orElseThrow()).getValue();
+                        if (!pickerHex[0].matches("#[0-9A-F]{6}")) {
+                            throw new IllegalStateException("Picker opened without a color: '" + pickerHex[0] + "'");
+                        }
+                        return null;
+                    });
+                }
+                System.out.println("REDY_LAYOUT_OK gui=" + size + " screenshot=26.3-preview-" + size + ".png");
+            }
+        }
+    }
+
+    private static void requireLayout(Screen screen, String size) {
+        List<AbstractWidget> widgets = screen.children().stream()
+            .filter(child -> child instanceof AbstractWidget widget && widget.visible)
+            .map(AbstractWidget.class::cast)
+            .toList();
+        for (int i = 0; i < widgets.size(); i++) {
+            AbstractWidget widget = widgets.get(i);
+            if (widget.getX() < 0 || widget.getY() < 0 || widget.getRight() > screen.width || widget.getBottom() > screen.height) {
+                throw new IllegalStateException(size + ": " + describe(widget) + " leaves the screen");
+            }
+            for (int j = i + 1; j < widgets.size(); j++) {
+                AbstractWidget other = widgets.get(j);
+                if (widget.getX() < other.getRight() && other.getX() < widget.getRight()
+                    && widget.getY() < other.getBottom() && other.getY() < widget.getBottom()) {
+                    throw new IllegalStateException(size + ": " + describe(widget) + " overlaps " + describe(other));
+                }
+            }
+        }
+    }
+
+    private static void clickWidget(Screen screen, String translationKey) {
+        AbstractWidget target = screen.children().stream()
+            .filter(child -> child instanceof AbstractWidget widget
+                && widget.getMessage().getContents() instanceof TranslatableContents text
+                && text.getKey().equals(translationKey))
+            .map(AbstractWidget.class::cast)
+            .findFirst().orElseThrow(() -> new IllegalStateException("Settings widget is missing: " + translationKey));
+        MouseButtonEvent click = new MouseButtonEvent(target.getX() + target.getWidth() / 2.0,
+            target.getY() + target.getHeight() / 2.0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+        if (!screen.mouseClicked(click, false)) {
+            throw new IllegalStateException("Settings widget rejected a click: " + translationKey);
+        }
+        screen.mouseReleased(click);
+    }
+
+    private static String describe(AbstractWidget widget) {
+        return widget.getMessage().getString() + " [" + widget.getX() + "," + widget.getY() + " " + widget.getWidth() + "x" + widget.getHeight() + "]";
     }
 
     private static void capture(Minecraft client, String filename) throws Exception {

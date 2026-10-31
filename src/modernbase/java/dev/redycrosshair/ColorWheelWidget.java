@@ -1,8 +1,10 @@
 package dev.redycrosshair;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -11,17 +13,19 @@ import java.util.function.IntConsumer;
 
 public final class ColorWheelWidget extends AbstractWidget {
     private static final int SAMPLE_SIZE = 2;
-    private static final int VALUE_GAP = 7;
+    private static final int VALUE_GAP = 5;
     private static final int VALUE_HEIGHT = 12;
+    private static final int HANDLE_OVERHANG = 2;
 
     private final int diameter;
     private final IntConsumer onColorChanged;
     private float hue;
     private float saturation;
     private float value;
+    private boolean draggingValue;
 
     public ColorWheelWidget(int x, int y, int diameter, int initialRgb, IntConsumer onColorChanged) {
-        super(x, y, diameter, diameter + VALUE_GAP + VALUE_HEIGHT, Component.translatable("redycrosshair.color_wheel"));
+        super(x, y, diameter, diameter + VALUE_GAP + VALUE_HEIGHT + HANDLE_OVERHANG, Component.translatable("redycrosshair.color_wheel"));
         this.diameter = diameter;
         this.onColorChanged = onColorChanged;
         setRgb(initialRgb);
@@ -49,7 +53,7 @@ public final class ColorWheelWidget extends AbstractWidget {
                         cellHue += 1.0F;
                     }
                     float cellSaturation = Math.min(1.0F, distance / radius);
-                    int color = 0xFF000000 | ColorMath.hsvToRgb(cellHue, cellSaturation, this.value);
+                    int color = 0xFF000000 | shade(ColorMath.hsvToRgb(cellHue, cellSaturation, 1.0F));
                     graphics.fill(getX() + px, getY() + py, getX() + px + SAMPLE_SIZE, getY() + py + SAMPLE_SIZE, color);
                 }
             }
@@ -60,21 +64,30 @@ public final class ColorWheelWidget extends AbstractWidget {
         int selectionX = Math.round(getX() + center + (float)Math.cos(angle) * selectionRadius);
         int selectionY = Math.round(getY() + center + (float)Math.sin(angle) * selectionRadius);
         graphics.outline(selectionX - 3, selectionY - 3, 7, 7, 0xFF000000);
-        graphics.outline(selectionX - 2, selectionY - 2, 5, 5, 0xFFFFFFFF);
+        int marker = this.active ? 0xFFFFFFFF : 0xFF808080;
+        graphics.outline(selectionX - 2, selectionY - 2, 5, 5, marker);
 
         int valueY = getY() + this.diameter + VALUE_GAP;
         for (int px = 0; px < this.diameter; px += SAMPLE_SIZE) {
             float cellValue = px / (float)(this.diameter - 1);
-            int color = 0xFF000000 | ColorMath.hsvToRgb(this.hue, this.saturation, cellValue);
-            graphics.fill(getX() + px, valueY, getX() + px + SAMPLE_SIZE, valueY + VALUE_HEIGHT, color);
+            int color = 0xFF000000 | shade(ColorMath.hsvToRgb(this.hue, this.saturation, cellValue));
+            graphics.fill(Math.max(getX() + 1, getX() + px), valueY, Math.min(getX() + this.diameter - 1, getX() + px + SAMPLE_SIZE),
+                valueY + VALUE_HEIGHT, color);
         }
-        int valueX = getX() + Math.round(this.value * (this.diameter - 1));
-        graphics.fill(valueX - 1, valueY - 2, valueX + 2, valueY + VALUE_HEIGHT + 2, 0xFFFFFFFF);
-        graphics.outline(getX() - 1, valueY - 1, this.diameter + 2, VALUE_HEIGHT + 2, 0xFF606060);
+        graphics.outline(getX(), valueY - 1, this.diameter, VALUE_HEIGHT + 2, 0xFF2C313A);
+        int valueX = getX() + 1 + Math.round(this.value * (this.diameter - 3));
+        graphics.fill(valueX - 1, valueY - 2, valueX + 2, valueY + VALUE_HEIGHT + 2, marker);
+        handleCursor(graphics);
+    }
+
+    @Override
+    public ComponentPath nextFocusPath(FocusNavigationEvent navigationEvent) {
+        return null;
     }
 
     @Override
     public void onClick(MouseButtonEvent event, boolean doubleClick) {
+        this.draggingValue = event.y() >= getY() + this.diameter + VALUE_GAP / 2.0;
         updateFromMouse(event.x(), event.y());
     }
 
@@ -84,31 +97,26 @@ public final class ColorWheelWidget extends AbstractWidget {
     }
 
     private void updateFromMouse(double mouseX, double mouseY) {
-        int valueY = getY() + this.diameter + VALUE_GAP;
-        if (mouseY >= valueY && mouseY <= valueY + VALUE_HEIGHT) {
+        if (this.draggingValue) {
             this.value = clamp((float)((mouseX - getX()) / (this.diameter - 1)));
-            notifyChanged();
-            return;
-        }
-
-        float radius = this.diameter / 2.0F;
-        float centerX = getX() + (this.diameter - 1) / 2.0F;
-        float centerY = getY() + (this.diameter - 1) / 2.0F;
-        float dx = (float)mouseX - centerX;
-        float dy = (float)mouseY - centerY;
-        float distance = (float)Math.sqrt(dx * dx + dy * dy);
-        if (distance <= radius + 2.0F) {
+        } else {
+            float dx = (float)mouseX - (getX() + (this.diameter - 1) / 2.0F);
+            float dy = (float)mouseY - (getY() + (this.diameter - 1) / 2.0F);
             this.hue = (float)(Math.atan2(dy, dx) / (Math.PI * 2.0));
             if (this.hue < 0.0F) {
                 this.hue += 1.0F;
             }
-            this.saturation = clamp(distance / radius);
-            notifyChanged();
+            this.saturation = clamp((float)Math.sqrt(dx * dx + dy * dy) / (this.diameter / 2.0F));
         }
+        notifyChanged();
     }
 
     private void notifyChanged() {
         this.onColorChanged.accept(ColorMath.hsvToRgb(this.hue, this.saturation, this.value));
+    }
+
+    private int shade(int rgb) {
+        return this.active ? rgb : ColorMath.inactive(rgb);
     }
 
     private static float clamp(float input) {

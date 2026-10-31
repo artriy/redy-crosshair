@@ -1,8 +1,10 @@
 package dev.redycrosshair.mixin;
 
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.redycrosshair.RedyCrosshairConfig;
 import dev.redycrosshair.RedyCrosshairTargeting;
+import dev.redycrosshair.TrueCenter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -14,7 +16,8 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 @Mixin(Hud.class)
 abstract class GuiMixin {
@@ -25,14 +28,14 @@ abstract class GuiMixin {
 
     @Shadow @Final private Minecraft minecraft;
 
-    @Redirect(
+    @WrapOperation(
         method = "extractCrosshair",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V",
             ordinal = 0
         ),
-        require = 1
+        require = 0
     )
     private void redycrosshair$tintAttackableTarget(
         GuiGraphicsExtractor graphics,
@@ -41,8 +44,19 @@ abstract class GuiMixin {
         int x,
         int y,
         int width,
-        int height
+        int height,
+        Operation<Void> original
     ) {
+        boolean trueCenter = RedyCrosshairConfig.shouldUseTrueCenter();
+        if (trueCenter) {
+            Window window = this.minecraft.getWindow();
+            int guiScale = window.getGuiScale();
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(
+                TrueCenter.offset(window.getWidth(), guiScale, x, width),
+                TrueCenter.offset(window.getHeight(), guiScale, y, height)
+            );
+        }
         Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
         boolean redyActive = target != null;
         boolean criticalHit = redyActive
@@ -50,28 +64,21 @@ abstract class GuiMixin {
             && !this.minecraft.player.getMainHandItem().has(DataComponents.PIERCING_WEAPON)
             && !this.minecraft.player.cannotAttackWithItem(this.minecraft.player.getMainHandItem(), 0)
             && RedyCrosshairTargeting.canCriticalHit(this.minecraft, target);
-        int targetColor = RedyCrosshairConfig.targetArgb(criticalHit);
+        int crosshairArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, false) : RedyCrosshairConfig.OFF;
+        int bracketsArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, true) : RedyCrosshairConfig.OFF;
         RenderPipeline selectedPipeline = RedyCrosshairConfig.shouldDisableBlending(redyActive)
             ? RenderPipelines.GUI_TEXTURED
             : pipeline;
-        if (redyActive && RedyCrosshairConfig.useIndicatorStyle()) {
-            boolean customColor = RedyCrosshairConfig.indicatorCustomColor() || criticalHit;
-            if (customColor && !RedyCrosshairConfig.indicatorCornersOnly()) {
-                graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, targetColor);
-            } else {
-                graphics.blitSprite(selectedPipeline, sprite, x, y, width, height);
-            }
-            int indicatorX = x + (width - 15) / 2;
-            int indicatorY = y + (height - 15) / 2;
-            if (customColor) {
-                graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, indicatorX, indicatorY, 15, 15, targetColor);
-            } else {
-                graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, indicatorX, indicatorY, 15, 15);
-            }
-        } else if (redyActive) {
-            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, targetColor);
+        if (crosshairArgb == RedyCrosshairConfig.OFF) {
+            original.call(graphics, selectedPipeline, sprite, x, y, width, height);
         } else {
-            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height);
+            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, crosshairArgb);
+        }
+        if (bracketsArgb != RedyCrosshairConfig.OFF) {
+            graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, x + (width - 15) / 2, y + (height - 15) / 2, 15, 15, bracketsArgb);
+        }
+        if (trueCenter) {
+            graphics.pose().popMatrix();
         }
     }
 

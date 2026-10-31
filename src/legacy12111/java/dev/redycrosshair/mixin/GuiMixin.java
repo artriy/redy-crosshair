@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 @Mixin(Gui.class)
 abstract class GuiMixin {
@@ -25,7 +26,7 @@ abstract class GuiMixin {
 
     @Shadow @Final private Minecraft minecraft;
 
-    @Redirect(
+    @WrapOperation(
         method = "renderCrosshair",
         at = @At(
             value = "INVOKE",
@@ -41,7 +42,8 @@ abstract class GuiMixin {
         int x,
         int y,
         int width,
-        int height
+        int height,
+        Operation<Void> original
     ) {
         Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
         boolean redyActive = target != null;
@@ -50,28 +52,18 @@ abstract class GuiMixin {
             && !this.minecraft.player.getMainHandItem().has(DataComponents.PIERCING_WEAPON)
             && !this.minecraft.player.cannotAttackWithItem(this.minecraft.player.getMainHandItem(), 0)
             && RedyCrosshairTargeting.canCriticalHit(this.minecraft, target);
-        int targetColor = RedyCrosshairConfig.targetArgb(criticalHit);
+        int crosshairArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, false) : RedyCrosshairConfig.OFF;
+        int bracketsArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, true) : RedyCrosshairConfig.OFF;
         RenderPipeline selectedPipeline = RedyCrosshairConfig.shouldDisableBlending(redyActive)
             ? RenderPipelines.GUI_TEXTURED
             : pipeline;
-        if (redyActive && RedyCrosshairConfig.useIndicatorStyle()) {
-            boolean customColor = RedyCrosshairConfig.indicatorCustomColor() || criticalHit;
-            if (customColor && !RedyCrosshairConfig.indicatorCornersOnly()) {
-                graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, targetColor);
-            } else {
-                graphics.blitSprite(selectedPipeline, sprite, x, y, width, height);
-            }
-            int indicatorX = x + (width - 15) / 2;
-            int indicatorY = y + (height - 15) / 2;
-            if (customColor) {
-                graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, indicatorX, indicatorY, 15, 15, targetColor);
-            } else {
-                graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, indicatorX, indicatorY, 15, 15);
-            }
-        } else if (redyActive) {
-            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, targetColor);
+        if (crosshairArgb == RedyCrosshairConfig.OFF) {
+            original.call(graphics, selectedPipeline, sprite, x, y, width, height);
         } else {
-            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height);
+            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, crosshairArgb);
+        }
+        if (bracketsArgb != RedyCrosshairConfig.OFF) {
+            graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, x + (width - 15) / 2, y + (height - 15) / 2, 15, 15, bracketsArgb);
         }
     }
 

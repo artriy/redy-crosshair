@@ -1,5 +1,6 @@
 package dev.redycrosshair;
 
+import dev.redycrosshair.RedyCrosshairConfig.Part;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -19,14 +20,11 @@ public final class RedyCrosshairScreen extends Screen {
 
     private final Screen parent;
     private final List<AbstractWidget> optionWidgets = new ArrayList<>();
+    private final boolean[] partOn = new boolean[Part.values().length];
+    private final int[] partRgb = new int[Part.values().length];
     private boolean redyCrosshairEnabled;
-    private int color;
     private boolean critColorEnabled;
-    private int critColor;
-    private boolean editingCritColor;
-    private boolean useIndicatorStyle;
-    private boolean indicatorCustomColor;
-    private boolean indicatorCornersOnly;
+    private Part editing = Part.CROSSHAIR;
     private boolean disableBlending;
     private boolean disableBlendingOnlyWhileRedy;
     private boolean updatingFields;
@@ -35,9 +33,8 @@ public final class RedyCrosshairScreen extends Screen {
     private EditBox redField;
     private EditBox greenField;
     private EditBox blueField;
-    private Button colorTargetButton;
-    private Button indicatorCustomColorButton;
-    private Button indicatorCornersOnlyButton;
+    private Button editingButton;
+    private Button partButton;
     private Button disableBlendingOnlyWhileRedyButton;
     private Button resetButton;
 
@@ -45,12 +42,11 @@ public final class RedyCrosshairScreen extends Screen {
         super(Component.translatable("redycrosshair.title"));
         this.parent = parent;
         this.redyCrosshairEnabled = RedyCrosshairConfig.enabled();
-        this.color = RedyCrosshairConfig.rgb();
         this.critColorEnabled = RedyCrosshairConfig.critColorEnabled();
-        this.critColor = RedyCrosshairConfig.critRgb();
-        this.useIndicatorStyle = RedyCrosshairConfig.useIndicatorStyle();
-        this.indicatorCustomColor = RedyCrosshairConfig.indicatorCustomColor();
-        this.indicatorCornersOnly = RedyCrosshairConfig.indicatorCornersOnly();
+        for (Part part : Part.values()) {
+            this.partOn[part.ordinal()] = RedyCrosshairConfig.partOn(part);
+            this.partRgb[part.ordinal()] = RedyCrosshairConfig.partRgb(part);
+        }
         this.disableBlending = RedyCrosshairConfig.disableBlending();
         this.disableBlendingOnlyWhileRedy = RedyCrosshairConfig.disableBlendingOnlyWhileRedy();
     }
@@ -77,24 +73,16 @@ public final class RedyCrosshairScreen extends Screen {
         this.greenField.setResponder(ignored -> onRgbChanged());
         this.blueField.setResponder(ignored -> onRgbChanged());
         syncAllFields();
-        this.colorTargetButton = addOptionWidget(Button.builder(editingColorLabel(), this::toggleEditingColor)
+        this.editingButton = addOptionWidget(Button.builder(editingLabel(), this::cycleEditing)
             .bounds(rightX, 111, 120, 16).build());
 
-        int indicatorStyleY = this.height - 89;
+        int optionRowZeroY = this.height - 89;
         int optionRowOneY = this.height - 68;
         int optionRowTwoY = this.height - 47;
-        addOptionWidget(Button.builder(toggleLabel("redycrosshair.indicator_style", this.useIndicatorStyle), this::toggleIndicatorStyle)
-            .bounds(this.width / 2 - 145, indicatorStyleY, 142, 18).build());
-        this.indicatorCustomColorButton = addOptionWidget(Button.builder(
-            toggleLabel("redycrosshair.indicator_custom_color", this.indicatorCustomColor),
-            this::toggleIndicatorCustomColor
-        ).bounds(this.width / 2 - 135, optionRowOneY, 132, 18).build());
-        this.indicatorCornersOnlyButton = addOptionWidget(Button.builder(
-            toggleLabel("redycrosshair.indicator_corners_only", this.indicatorCornersOnly),
-            this::toggleIndicatorCornersOnly
-        ).bounds(this.width / 2 - 125, optionRowTwoY, 122, 18).build());
+        this.partButton = addOptionWidget(Button.builder(partLabel(), this::togglePart)
+            .bounds(this.width / 2 - 145, optionRowZeroY, 142, 18).build());
         addOptionWidget(Button.builder(toggleLabel("redycrosshair.crit_color", this.critColorEnabled), this::toggleCritColor)
-            .bounds(this.width / 2 + 3, indicatorStyleY, 142, 18).build());
+            .bounds(this.width / 2 + 3, optionRowZeroY, 142, 18).build());
         addOptionWidget(Button.builder(toggleLabel("redycrosshair.disable_blending", this.disableBlending), this::toggleDisableBlending)
             .bounds(this.width / 2 + 3, optionRowOneY, 142, 18).build());
         this.disableBlendingOnlyWhileRedyButton = addOptionWidget(Button.builder(
@@ -141,20 +129,17 @@ public final class RedyCrosshairScreen extends Screen {
                 24,
                 0xFFA0A0A0
             );
-            RedyCrosshairPreview.render(graphics, previewX, PREVIEW_Y, previewState());
+            RedyCrosshairPreview.render(graphics, previewX, PREVIEW_Y, previewLook());
         }
     }
 
-    private RedyCrosshairPreviewState previewState() {
-        boolean criticalPreview = this.editingCritColor && this.critColorEnabled;
-        return new RedyCrosshairPreviewState(
-            this.redyCrosshairEnabled,
-            criticalPreview ? this.critColor : this.color,
-            this.useIndicatorStyle,
-            this.indicatorCustomColor || criticalPreview,
-            this.indicatorCornersOnly,
-            this.disableBlending
-        );
+    private CrosshairLook previewLook() {
+        boolean critical = this.editing.critical() && this.critColorEnabled;
+        Part crosshair = Part.of(critical, false);
+        Part brackets = Part.of(critical, true);
+        int crosshairArgb = this.partOn[crosshair.ordinal()] ? 0xFF000000 | this.partRgb[crosshair.ordinal()] : -1;
+        return new CrosshairLook(crosshairArgb, this.partOn[brackets.ordinal()], 0xFF000000 | this.partRgb[brackets.ordinal()],
+            this.disableBlending);
     }
 
     private void onHexChanged(String text) {
@@ -189,21 +174,17 @@ public final class RedyCrosshairScreen extends Screen {
     }
 
     private void resetSelectedColor() {
-        setSelectedColorValue(this.editingCritColor ? RedyCrosshairConfig.DEFAULT_CRIT_RGB : RedyCrosshairConfig.DEFAULT_RGB);
+        setSelectedColorValue(this.editing.defaultRgb());
         this.wheel.setRgb(selectedColor());
         syncAllFields();
     }
 
     private int selectedColor() {
-        return this.editingCritColor ? this.critColor : this.color;
+        return this.partRgb[this.editing.ordinal()];
     }
 
     private void setSelectedColorValue(int rgb) {
-        if (this.editingCritColor) {
-            this.critColor = rgb & 0xFFFFFF;
-        } else {
-            this.color = rgb & 0xFFFFFF;
-        }
+        this.partRgb[this.editing.ordinal()] = rgb & 0xFFFFFF;
     }
 
     private void syncAllFields() {
@@ -233,12 +214,10 @@ public final class RedyCrosshairScreen extends Screen {
 
     private void saveAndClose() {
         RedyCrosshairConfig.setEnabled(this.redyCrosshairEnabled);
-        RedyCrosshairConfig.setRgb(this.color);
         RedyCrosshairConfig.setCritColorEnabled(this.critColorEnabled);
-        RedyCrosshairConfig.setCritRgb(this.critColor);
-        RedyCrosshairConfig.setUseIndicatorStyle(this.useIndicatorStyle);
-        RedyCrosshairConfig.setIndicatorCustomColor(this.indicatorCustomColor);
-        RedyCrosshairConfig.setIndicatorCornersOnly(this.indicatorCornersOnly);
+        for (Part part : Part.values()) {
+            RedyCrosshairConfig.setPart(part, this.partOn[part.ordinal()], this.partRgb[part.ordinal()]);
+        }
         RedyCrosshairConfig.setDisableBlending(this.disableBlending);
         RedyCrosshairConfig.setDisableBlendingOnlyWhileRedy(this.disableBlendingOnlyWhileRedy);
         RedyCrosshairConfig.save();
@@ -254,62 +233,52 @@ public final class RedyCrosshairScreen extends Screen {
     private void toggleCritColor(Button button) {
         this.critColorEnabled = !this.critColorEnabled;
         button.setMessage(toggleLabel("redycrosshair.crit_color", this.critColorEnabled));
-        selectEditingColor(this.critColorEnabled);
-        updateOptionStates();
+        selectEditing(Part.of(this.critColorEnabled, this.editing.brackets()));
     }
 
-    private void toggleEditingColor(Button button) {
-        selectEditingColor(!this.editingCritColor);
-        updateOptionStates();
+    private void cycleEditing(Button button) {
+        Part next = Part.values()[(this.editing.ordinal() + 1) % Part.values().length];
+        selectEditing(next.critical() && !this.critColorEnabled ? Part.CROSSHAIR : next);
     }
 
-    private void selectEditingColor(boolean crit) {
-        this.editingCritColor = crit && this.critColorEnabled;
-        this.colorTargetButton.setMessage(editingColorLabel());
+    private void selectEditing(Part part) {
+        this.editing = part;
+        this.editingButton.setMessage(editingLabel());
+        this.partButton.setMessage(partLabel());
         this.wheel.setRgb(selectedColor());
         syncAllFields();
-    }
-
-    private Component editingColorLabel() {
-        return Component.translatable(
-            this.editingCritColor ? "redycrosshair.editing_crit_color" : "redycrosshair.editing_hit_color"
-        );
-    }
-
-    private void toggleIndicatorStyle(Button button) {
-        this.useIndicatorStyle = !this.useIndicatorStyle;
-        button.setMessage(toggleLabel("redycrosshair.indicator_style", this.useIndicatorStyle));
         updateOptionStates();
     }
 
-    private void toggleIndicatorCustomColor(Button button) {
-        this.indicatorCustomColor = !this.indicatorCustomColor;
-        button.setMessage(toggleLabel("redycrosshair.indicator_custom_color", this.indicatorCustomColor));
+    private void togglePart(Button button) {
+        this.partOn[this.editing.ordinal()] = !this.partOn[this.editing.ordinal()];
+        button.setMessage(partLabel());
         updateOptionStates();
     }
 
-    private void toggleIndicatorCornersOnly(Button button) {
-        this.indicatorCornersOnly = !this.indicatorCornersOnly;
-        button.setMessage(toggleLabel("redycrosshair.indicator_corners_only", this.indicatorCornersOnly));
+    private Component editingLabel() {
+        return Component.translatable("redycrosshair.editing", partName(this.editing));
+    }
+
+    private Component partLabel() {
+        return Component.translatable("redycrosshair.part_toggle", partName(this.editing),
+            Component.translatable(this.partOn[this.editing.ordinal()] ? "options.on" : "options.off"));
+    }
+
+    private static Component partName(Part part) {
+        return Component.translatable("redycrosshair.part." + part.name().toLowerCase(Locale.ROOT));
     }
 
     private void updateOptionStates() {
         for (AbstractWidget widget : this.optionWidgets) {
             widget.visible = this.redyCrosshairEnabled;
         }
-        boolean hitColorActive = !this.useIndicatorStyle || this.indicatorCustomColor;
-        boolean colorActive = this.redyCrosshairEnabled
-            && (this.editingCritColor ? this.critColorEnabled : hitColorActive);
+        boolean colorActive = this.redyCrosshairEnabled && this.partOn[this.editing.ordinal()];
         this.wheel.active = colorActive;
         this.hexField.active = colorActive;
         this.redField.active = colorActive;
         this.greenField.active = colorActive;
         this.blueField.active = colorActive;
-        this.colorTargetButton.active = this.redyCrosshairEnabled && this.critColorEnabled;
-        this.indicatorCustomColorButton.active = this.redyCrosshairEnabled && this.useIndicatorStyle;
-        this.indicatorCornersOnlyButton.active = this.redyCrosshairEnabled
-            && this.useIndicatorStyle
-            && (this.indicatorCustomColor || this.critColorEnabled);
         this.disableBlendingOnlyWhileRedyButton.active = this.redyCrosshairEnabled && this.disableBlending;
         this.resetButton.active = colorActive;
     }

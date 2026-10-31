@@ -20,20 +20,15 @@ public final class RedyCrosshairPreview {
     private RedyCrosshairPreview() {
     }
 
-    public static void render(GuiGraphics graphics, int boxX, int boxY, RedyCrosshairPreviewState state) {
+    public static void render(GuiGraphics graphics, int boxX, int boxY, CrosshairLook look) {
         drawBox(graphics, boxX, boxY);
         graphics.flush();
 
-        boolean enabled = state.enabled();
-        boolean indicatorActive = enabled && state.indicatorActive();
-        boolean tintBase = enabled && state.tintBase();
-        boolean customColorActive = indicatorActive && state.customColorActive();
-        boolean disableBlending = enabled && state.disableBlendingActive();
         int spriteX = boxX + (BOX_SIZE - SPRITE_SIZE) / 2;
         int spriteY = boxY + (BOX_SIZE - SPRITE_SIZE) / 2;
 
         RenderSystem.enableBlend();
-        if (disableBlending) {
+        if (look.solid()) {
             RenderSystem.defaultBlendFunc();
         } else {
             RenderSystem.blendFuncSeparate(
@@ -44,30 +39,25 @@ public final class RedyCrosshairPreview {
             );
         }
 
-        if (tintBase) {
-            setShaderColor(state.rgb());
-        }
+        setShaderColor(look.crosshairArgb());
         graphics.blitSprite(CROSSHAIR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE);
         graphics.flush();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
-        if (indicatorActive) {
-            if (customColorActive) {
-                setShaderColor(state.rgb());
-            }
+        if (look.brackets()) {
+            setShaderColor(look.bracketArgb());
             graphics.blitSprite(INDICATOR, spriteX, spriteY, SPRITE_SIZE, SPRITE_SIZE);
             graphics.flush();
-            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
 
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.defaultBlendFunc();
     }
 
-    private static void setShaderColor(int rgb) {
+    private static void setShaderColor(int argb) {
         RenderSystem.setShaderColor(
-            ((rgb >> 16) & 0xFF) / 255.0F,
-            ((rgb >> 8) & 0xFF) / 255.0F,
-            (rgb & 0xFF) / 255.0F,
+            ((argb >> 16) & 0xFF) / 255.0F,
+            ((argb >> 8) & 0xFF) / 255.0F,
+            (argb & 0xFF) / 255.0F,
             1.0F
         );
     }

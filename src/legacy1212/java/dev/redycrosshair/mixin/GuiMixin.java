@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 import java.util.function.Function;
 
@@ -27,7 +28,7 @@ abstract class GuiMixin {
 
     @Shadow @Final private Minecraft minecraft;
 
-    @Redirect(
+    @WrapOperation(
         method = "renderCrosshair",
         at = @At(
             value = "INVOKE",
@@ -43,19 +44,16 @@ abstract class GuiMixin {
         int x,
         int y,
         int width,
-        int height
+        int height,
+        Operation<Void> original
     ) {
         Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
         boolean redyActive = target != null;
         boolean criticalHit = redyActive
             && RedyCrosshairConfig.critColorEnabled()
             && RedyCrosshairTargeting.canCriticalHit(this.minecraft, target);
-        boolean indicatorStyle = redyActive && RedyCrosshairConfig.useIndicatorStyle();
-        boolean indicatorCustomColor = indicatorStyle
-            && (RedyCrosshairConfig.indicatorCustomColor() || criticalHit);
-        boolean tintBaseCrosshair = redyActive && (
-            !indicatorStyle || (indicatorCustomColor && !RedyCrosshairConfig.indicatorCornersOnly())
-        );
+        int crosshairArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, false) : RedyCrosshairConfig.OFF;
+        int bracketsArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, true) : RedyCrosshairConfig.OFF;
         boolean disableBlending = RedyCrosshairConfig.shouldDisableBlending(redyActive);
         if (redyActive || disableBlending) {
             graphics.flush();
@@ -63,34 +61,21 @@ abstract class GuiMixin {
         if (disableBlending) {
             RenderSystem.defaultBlendFunc();
         }
-        if (tintBaseCrosshair) {
-            int color = RedyCrosshairConfig.targetRgb(criticalHit);
-            RenderSystem.setShaderColor(((color >> 16) & 0xFF) / 255.0F, ((color >> 8) & 0xFF) / 255.0F, (color & 0xFF) / 255.0F, 1.0F);
+        if (crosshairArgb != RedyCrosshairConfig.OFF) {
+            setShaderColor(crosshairArgb);
         }
-        graphics.blitSprite(renderType, sprite, x, y, width, height);
+        original.call(graphics, renderType, sprite, x, y, width, height);
         if (redyActive || disableBlending) {
             graphics.flush();
         }
-        if (tintBaseCrosshair) {
+        if (crosshairArgb != RedyCrosshairConfig.OFF) {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
-        if (indicatorStyle) {
-            if (indicatorCustomColor) {
-                int color = RedyCrosshairConfig.targetRgb(criticalHit);
-                RenderSystem.setShaderColor(((color >> 16) & 0xFF) / 255.0F, ((color >> 8) & 0xFF) / 255.0F, (color & 0xFF) / 255.0F, 1.0F);
-            }
-            graphics.blitSprite(
-                renderType,
-                REDYCROSSHAIR_INDICATOR,
-                x + (width - 15) / 2,
-                y + (height - 15) / 2,
-                15,
-                15
-            );
+        if (bracketsArgb != RedyCrosshairConfig.OFF) {
+            setShaderColor(bracketsArgb);
+            graphics.blitSprite(renderType, REDYCROSSHAIR_INDICATOR, x + (width - 15) / 2, y + (height - 15) / 2, 15, 15);
             graphics.flush();
-            if (indicatorCustomColor) {
-                RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            }
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
         if (disableBlending) {
             RenderSystem.blendFuncSeparate(
@@ -100,6 +85,10 @@ abstract class GuiMixin {
                 GlStateManager.DestFactor.ZERO
             );
         }
+    }
+
+    private static void setShaderColor(int argb) {
+        RenderSystem.setShaderColor(((argb >> 16) & 0xFF) / 255.0F, ((argb >> 8) & 0xFF) / 255.0F, (argb & 0xFF) / 255.0F, 1.0F);
     }
 
 }
