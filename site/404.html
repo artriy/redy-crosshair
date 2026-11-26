@@ -12,7 +12,9 @@
 <link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/monocraft.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="design.css">
 <script type="module" src="world.js"></script>
+<script type="module" src="design.js"></script>
 </head>
 <body class="not-found">
 <header class="site-head">
@@ -25,6 +27,10 @@
     <a href="./#install">Install</a>
     <a href="./#changelog">Changelog</a>
     <a href="https://github.com/artriy/redy-crosshair">Source</a>
+    <button type="button" class="nav-settings" data-design-toggle aria-label="Settings">
+      <svg viewBox="0 0 15 15" aria-hidden="true"><path d="M2 3h11v1H2zM2 7h11v1H2zM2 11h11v1H2zM4 2h2v3H4zM9 6h2v3H9zM6 10h2v3H6z"/></svg>
+      <span>Settings</span>
+    </button>
   </nav>
 </header>
 <main>

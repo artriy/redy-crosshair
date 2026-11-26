@@ -214,23 +214,36 @@ code {
   shape-rendering: crispEdges;
 }
 
-.site-nav a {
+.site-nav > * {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
   min-height: 40px;
   padding: 0 14px;
+  background: none;
+  border: 0;
   color: var(--text);
   text-decoration: none;
+  font: inherit;
   font-size: 1rem;
   font-weight: 520;
+  cursor: pointer;
 }
 
-.site-nav a + a {
+.site-nav > * + * {
   border-left: 1px solid var(--line);
 }
 
-.site-nav a::after,
+.nav-settings svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+
+.site-nav > *::after,
 .brand::after {
   content: "";
   position: absolute;
@@ -253,17 +266,17 @@ code {
   transition: inset 140ms var(--ease-snap), opacity 90ms linear;
 }
 
-.site-nav a:hover::after,
+.site-nav > *:hover::after,
 .brand:hover::after {
   inset: 7px;
   opacity: 1;
 }
 
-.site-nav a:hover {
+.site-nav > *:hover {
   color: #fff;
 }
 
-.site-nav a:focus-visible,
+.site-nav > *:focus-visible,
 .brand:focus-visible {
   outline-offset: -4px;
 }
@@ -1413,7 +1426,7 @@ section:not(.hero) > * {
     display: none;
   }
 
-  .site-nav a {
+  .site-nav > * {
     padding: 0 11px;
   }
 
@@ -1421,7 +1434,8 @@ section:not(.hero) > * {
     padding: 0 6px;
   }
 
-  .brand span {
+  .brand span,
+  .nav-settings span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1471,6 +1485,16 @@ section:not(.hero) > * {
     right: 12px;
     bottom: 12px;
     font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 23.75em) {
+  .brand {
+    display: none;
+  }
+
+  .site-nav {
+    margin-left: auto;
   }
 }
 

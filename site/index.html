@@ -17,9 +17,15 @@
 <link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/monocraft.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="img/world-poster.webp" as="image" fetchpriority="high">
+<script>
+const savedDesign = localStorage.getItem("redy-site-design");
+if (["crit", "loupe", "point-blank"].includes(savedDesign)) location.replace(savedDesign + "/" + location.hash);
+</script>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="design.css">
 <script type="module" src="world.js"></script>
 <script type="module" src="page.js"></script>
+<script type="module" src="design.js"></script>
 </head>
 <body>
 <a class="skip" href="#rules">Skip to the details</a>
@@ -33,6 +39,10 @@
     <a href="#install">Install</a>
     <a href="#changelog">Changelog</a>
     <a href="https://github.com/artriy/redy-crosshair">Source</a>
+    <button type="button" class="nav-settings" data-design-toggle aria-label="Settings">
+      <svg viewBox="0 0 15 15" aria-hidden="true"><path d="M2 3h11v1H2zM2 7h11v1H2zM2 11h11v1H2zM4 2h2v3H4zM9 6h2v3H9zM6 10h2v3H6z"/></svg>
+      <span>Settings</span>
+    </button>
   </nav>
 </header>
 
@@ -111,10 +121,10 @@
           <li data-check="notRiding" data-held="true">You are not riding anything.</li>
           <li data-check="notSprinting" data-held="true">You are not sprinting.</li>
         </ul>
-        <p class="rule-note">The target must also be a living mob or player. Crit colors are off until you pick one in settings.</p>
+        <p class="rule-note">The target must also be a living entity: a mob, a player or an armor stand. Crit colors are off until you pick one in settings.</p>
       </div>
     </div>
-    <div class="fair">
+    <div class="fair" id="fair">
       <h3>Is it fair?</h3>
       <dl>
         <div><dt>What it reads</dt><dd>Only what your client already computes: the entity Minecraft's crosshair picked and your own movement. It sends nothing, and servers do not need it.</dd></div>
@@ -168,7 +178,7 @@
       <dl class="settings-list">
         <div><dt>Target and Crit</dt><dd>The crosshair and the corner brackets each get Off, eight presets or any custom color, for Target and for Crit separately.</dd></div>
         <div><dt>Solid</dt><dd>Vanilla inverts whatever is behind the crosshair. Never keeps that, On target draws solid color only while Redy is coloring, Always draws it solid all the time.</dd></div>
-        <div><dt>True center</dt><dd>Moves the crosshair from vanilla's rounded position to the exact middle of the window, snapped to whole pixels.</dd></div>
+        <div><dt>True center</dt><dd>Moves the crosshair from vanilla's rounded position to the exact middle of the window, snapped to whole pixels. Minecraft 26.1 and newer.</dd></div>
       </dl>
     </div>
   </section>
@@ -201,7 +211,7 @@
             <tr><th scope="row">Not needed</th><td>Fabric API, Cloth Config, YACL</td></tr>
             <tr><th scope="row">Side</th><td>Client only</td></tr>
             <tr><th scope="row">License</th><td>MIT, fine to bundle in a modpack</td></tr>
-            <tr><th scope="row">Conflicts</th><td>Centered Crosshair and similar no longer crash, but their offset is skipped while Redy colors. Use True center.</td></tr>
+            <tr><th scope="row">Conflicts</th><td>Centered Crosshair and similar no longer crash, but their offset is skipped while Redy colors. On 26.1 and newer, use True center.</td></tr>
             <tr><th scope="row">Modrinth</th><td><code>redy-crosshair</code>, project ID <code>moTEoCrK</code></td></tr>
             <tr><th scope="row">Config</th><td><a href="#modpacks">Pack defaults below</a></td></tr>
           </tbody>
@@ -227,7 +237,7 @@
         <ul>
           <li>New settings screen on Minecraft 26.1 and newer: live Normal, Target and Crit previews and one-click colors.</li>
           <li>The crosshair and the corner brackets have separate colors for Target and Crit, and each can be turned off.</li>
-          <li>Added True center, which puts the crosshair in the exact middle of the window.</li>
+          <li>Added True center, which puts the crosshair in the exact middle of the window, on Minecraft 26.1 and newer.</li>
           <li>Fixed a startup crash next to other mods that change the crosshair, such as Centered Crosshair.</li>
           <li>Settings from earlier versions carry over unchanged.</li>
         </ul>
@@ -274,7 +284,7 @@
           <div><dt><code>tintCrosshair</code> <code>showBrackets</code></dt><dd>Target crosshair and brackets on or off, with <code>crosshairColor</code> and <code>bracketsColor</code>.</dd></div>
           <div><dt><code>critColorEnabled</code></dt><dd>Turns Crit on. The <code>crit</code> keys mirror the Target ones.</dd></div>
           <div><dt>Solid</dt><dd>Never: <code>disableBlending=false</code>. On target: both <code>true</code>. Always: <code>disableBlending=true</code>, <code>disableBlendingOnlyWhileRedy=false</code>.</dd></div>
-          <div><dt><code>trueCenter</code></dt><dd>Position: Default or True center.</dd></div>
+          <div><dt><code>trueCenter</code></dt><dd>Position: Default or True center. Applied on 26.1 and newer.</dd></div>
         </dl>
       </div>
       <figure class="code">
