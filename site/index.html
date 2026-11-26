@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redy Crosshair: your crosshair turns red when your hit will land</title>
+<meta name="description" content="A client-side Fabric mod for Minecraft 1.21 to 26.3. It tints your resource pack's crosshair red when the entity you aim at can actually be hit, and optionally blue when the hit would crit.">
+<meta name="theme-color" content="#0e1014">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Redy Crosshair">
+<meta property="og:description" content="Your crosshair turns red when your hit will land. Fabric, Minecraft 1.21 to 26.3, one jar, no Fabric API.">
+<meta property="og:image" content="https://artriy.github.io/redy-crosshair/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/monocraft.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="img/world-poster.webp" as="image" fetchpriority="high">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="world.js"></script>
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<a class="skip" href="#rules">Skip to the details</a>
+<header class="site-head">
+  <a class="brand" href="#top" aria-label="Redy Crosshair, top of page">
+    <svg class="brand-mark" viewBox="0 0 15 15" aria-hidden="true"><path d="M7 3h1v9H7zM3 7h9v1H3z"/></svg>
+    <span>Redy Crosshair</span>
+  </a>
+  <nav class="site-nav" aria-label="Sections">
+    <a href="#rules">Rules</a>
+    <a href="#install">Install</a>
+    <a href="#changelog">Changelog</a>
+    <a href="https://github.com/artriy/redy-crosshair">Source</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="world" id="world" tabindex="0" role="application" aria-label="Recreated Minecraft view. Move the pointer or use the arrow keys to look, click or press Enter to swing, Space to jump, Ctrl to sprint.">
+      <img class="world-poster" src="img/world-poster.webp" alt="" width="2400" height="1000" fetchpriority="high">
+      <canvas class="world-canvas" aria-hidden="true"></canvas>
+      <div class="reticle" data-state="target" aria-hidden="true">
+        <i class="reticle-cross"></i>
+        <i class="reticle-charge"></i>
+      </div>
+      <p class="reticle-label">In reach: 2.4 blocks</p>
+      <div class="world-touch"><button type="button" data-world="jump">Jump</button><button type="button" data-world="sprint" aria-pressed="false">Sprint</button></div>
+      <div class="world-keys">
+        <p><span><kbd>Mouse</kbd><kbd>Arrows</kbd> look</span><span><kbd>Click</kbd><kbd>Enter</kbd> swing</span><span><kbd>Space</kbd> jump</span><span><kbd>Ctrl</kbd> sprint</span></p>
+        <p class="world-keys-note">Labels are this page's. In game, only the color changes.</p>
+      </div>
+      <p class="world-keys-touch">Drag to look, tap to swing</p>
+    </div>
+
+    <div class="hero-panel">
+      <h1 id="hero-title">Your crosshair turns red when your hit will land.</h1>
+      <p class="lede">A client-side Fabric mod that tints your resource pack's own crosshair: red on anything you can hit right now, and blue on a crit if you turn that on.</p>
+      <div class="actions">
+        <a class="btn btn-primary" data-action="jar" href="https://cdn.modrinth.com/data/moTEoCrK/versions/LroQZz1Z/redy-crosshair-1.0.3.jar" download>Download 1.0.3 <small>532 KB</small></a>
+        <a class="btn btn-secondary" data-action="modrinth" href="https://modrinth.com/mod/redy-crosshair">Open on Modrinth</a>
+      </div>
+      <p class="touch-note">On your phone? Save it on Modrinth and install from your PC.</p>
+      <ul class="facts">
+        <li>Minecraft 1.21 to 26.3, one jar</li>
+        <li>Fabric Loader only, no Fabric API</li>
+        <li><span>MIT, <span data-downloads>27,363+ downloads on Modrinth</span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="in-game" aria-labelledby="in-game-title">
+    <div class="section-head">
+      <h2 id="in-game-title">Same rule, in the real game.</h2>
+      <p>Captured in Minecraft 26.x. The crit color is optional and off by default.</p>
+    </div>
+    <ul class="states">
+      <li data-state="normal"><img src="img/state-normal.webp" width="631" height="644" loading="lazy" decoding="async" alt="A player in netherite armor. The vanilla crosshair is pale and off to the side, not on the player."><p><b>Normal</b> <span>nothing you can hit</span></p></li>
+      <li data-state="target"><img src="img/state-target.webp" width="633" height="644" loading="lazy" decoding="async" alt="The same player in reach, with a red crosshair on the chest."><p><b>Ready to hit</b> <span>a player in reach</span></p></li>
+      <li data-state="crit"><img src="img/state-crit.webp" width="631" height="644" loading="lazy" decoding="async" alt="The player seen from a jump, with a blue crosshair on the chest."><p><b>Critical hit</b> <span>falling, charged</span></p></li>
+    </ul>
+  </section>
+
+  <section class="rules" id="rules" aria-labelledby="rules-title">
+    <div class="section-head">
+      <h2 id="rules-title">When it changes color</h2>
+      <p>Redy asks Minecraft, not a guess. Every condition below is the game's own check.</p>
+    </div>
+    <p class="last-swing" data-last-swing>In the world above, at rest: zombie in reach, red. No crit: on the ground. Swing or jump up there and these checks follow.</p>
+    <div class="rule-cols">
+      <div class="rule-col" data-part="target">
+        <h3><i class="swatch swatch-red" aria-hidden="true"></i>Red when all of these hold</h3>
+        <ul class="rule-list">
+          <li data-check="inReach" data-held="true">Minecraft's crosshair has picked an entity, which only happens within reach: 3.0 blocks in survival.</li>
+          <li data-check="alive" data-held="true">It is alive. A mob in its death animation does not count.</li>
+          <li data-check="attackable" data-held="true">It can be attacked. Dropped items, experience orbs and arrows cannot.</li>
+          <li data-check="accepts" data-held="true">It does not refuse the hit, as an armor stand inside spawn protection does.</li>
+          <li data-check="notSpectator" data-held="true">You are not in spectator mode.</li>
+        </ul>
+      </div>
+      <div class="rule-col" data-part="crit">
+        <h3><i class="swatch swatch-blue" aria-hidden="true"></i>Blue when all eight hold</h3>
+        <ul class="rule-list">
+          <li data-check="charged" data-held="true">Your attack is charged above 90%. A sword fully recharges in 0.625 s.</li>
+          <li data-check="falling" data-held="false">You are falling: past the top of the jump.</li>
+          <li data-check="airborne" data-held="false">You are off the ground.</li>
+          <li data-check="notClimbing" data-held="true">You are not on a ladder or vine.</li>
+          <li data-check="notInWater" data-held="true">You are not in water.</li>
+          <li data-check="notBlind" data-held="true">You do not have Blindness.</li>
+          <li data-check="notRiding" data-held="true">You are not riding anything.</li>
+          <li data-check="notSprinting" data-held="true">You are not sprinting.</li>
+        </ul>
+        <p class="rule-note">The target must also be a living mob or player. Crit colors are off until you pick one in settings.</p>
+      </div>
+    </div>
+    <div class="fair">
+      <h3>Is it fair?</h3>
+      <dl>
+        <div><dt>What it reads</dt><dd>Only what your client already computes: the entity Minecraft's crosshair picked and your own movement. It sends nothing, and servers do not need it.</dd></div>
+        <div><dt>What it shows</dt><dd>Only the color. No text, numbers or distances in game; the labels in the world above are this page's.</dd></div>
+        <div><dt>Through walls</dt><dd>No. Minecraft's pick stops at the first block.</dd></div>
+        <div><dt>Invisible players</dt><dd>Yes, when one is in reach, because Minecraft's crosshair picks invisible entities too.</dd></div>
+        <div><dt>Lag</dt><dd>It shows what your client knows. On a laggy server a red hit can still miss.</dd></div>
+        <div><dt>Server rules</dt><dd>Crit colors are off by default. A server that bans hit indicators should count Redy as one.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="look" id="look" aria-labelledby="look-title">
+    <div class="section-head">
+      <h2 id="look-title">Your pack's crosshair, your colors</h2>
+      <p>Redy never swaps the sprite. It colors whatever crosshair your resource pack draws and keeps its shape and transparency.</p>
+    </div>
+    <figure class="packs">
+      <svg class="defs" width="0" height="0" aria-hidden="true">
+        <symbol id="pk-plus" viewBox="0 0 15 15"><path d="M7 0h1v15H7zM0 7h15v1H0z"/></symbol>
+        <symbol id="pk-ring" viewBox="0 0 15 15"><path d="M6 3h3v1H6zM4 4h2v1H4zM9 4h2v1H9zM3 5h1v5H3zM11 5h1v5h-1zM4 10h2v1H4zM9 10h2v1H9zM6 11h3v1H6zM7 7h1v1H7z"/></symbol>
+        <symbol id="pk-chevron" viewBox="0 0 15 15"><path d="M3 5h1v1H3zM4 6h1v1H4zM5 7h1v1H5zM6 8h1v1H6zM7 9h1v1H7zM8 8h1v1H8zM9 7h1v1H9zM10 6h1v1h-1zM11 5h1v1h-1z"/></symbol>
+        <symbol id="pk-brackets" viewBox="0 0 15 15"><path d="M7 0h1v15H7zM0 7h15v1H0zM4 4h2v1H4zM4 5h1v1H4zM9 4h2v1H9zM10 5h1v1h-1zM4 9h1v1H4zM4 10h2v1H4zM10 9h1v1h-1zM9 10h2v1H9z"/></symbol>
+      </svg>
+      <ul class="pack-row" aria-label="Example crosshair shapes, normal and on target">
+        <li class="pack">
+          <div class="pack-states"><div class="pack-state" data-state="normal"><svg aria-hidden="true"><use href="#pk-plus"/></svg></div><div class="pack-state" data-state="target"><svg aria-hidden="true"><use href="#pk-plus"/></svg></div></div>
+          <p>Plain plus</p>
+        </li>
+        <li class="pack">
+          <div class="pack-states"><div class="pack-state" data-state="normal"><svg aria-hidden="true"><use href="#pk-ring"/></svg></div><div class="pack-state" data-state="target"><svg aria-hidden="true"><use href="#pk-ring"/></svg></div></div>
+          <p>Ring and dot</p>
+        </li>
+        <li class="pack">
+          <div class="pack-states"><div class="pack-state" data-state="normal"><svg aria-hidden="true"><use href="#pk-chevron"/></svg></div><div class="pack-state" data-state="target"><svg aria-hidden="true"><use href="#pk-chevron"/></svg></div></div>
+          <p>Chevron</p>
+        </li>
+        <li class="pack">
+          <div class="pack-states"><div class="pack-state" data-state="normal"><svg aria-hidden="true"><use href="#pk-plus"/></svg></div><div class="pack-state" data-state="target"><svg aria-hidden="true"><use href="#pk-brackets"/></svg></div></div>
+          <p>Plus, Redy's brackets</p>
+        </li>
+      </ul>
+      <figcaption>Example shapes drawn for this page. Left of each pair: normal, vanilla's inverted blend. Right: on target.</figcaption>
+    </figure>
+
+    <div class="settings">
+      <figure class="settings-shot">
+        <img src="img/settings-1280.webp" srcset="img/settings-800.webp 800w, img/settings-1280.webp 1280w, img/settings-1920.webp 1920w" sizes="(min-width: 1100px) 760px, 100vw" width="1920" height="1080" loading="lazy" decoding="async" alt="Redy Crosshair settings screen: three previews labelled Normal, Target and Crit with a creeper; rows of color swatches for the Target crosshair, Target brackets, Crit crosshair and Crit brackets; Solid set to On target; Position set to Default.">
+        <figcaption>The settings screen on Minecraft 26.1 and newer; here the Crit crosshair is Off and only the blue Crit brackets are on. 1.21.x keeps the classic screen with a color wheel, hex and RGB.</figcaption>
+      </figure>
+      <dl class="settings-list">
+        <div><dt>Target and Crit</dt><dd>The crosshair and the corner brackets each get Off, eight presets or any custom color, for Target and for Crit separately.</dd></div>
+        <div><dt>Solid</dt><dd>Vanilla inverts whatever is behind the crosshair. Never keeps that, On target draws solid color only while Redy is coloring, Always draws it solid all the time.</dd></div>
+        <div><dt>True center</dt><dd>Moves the crosshair from vanilla's rounded position to the exact middle of the window, snapped to whole pixels.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-title">
+    <div class="section-head">
+      <h2 id="install-title">Install</h2>
+    </div>
+    <div class="install-grid">
+      <div class="install-col">
+        <div class="versions">
+          <h3>One jar, 17 versions</h3>
+          <ul class="chips" aria-label="Supported Minecraft versions">
+            <li>1.21</li><li>1.21.1</li><li>1.21.2</li><li>1.21.3</li><li>1.21.4</li><li>1.21.5</li><li>1.21.6</li><li>1.21.7</li><li>1.21.8</li><li>1.21.9</li><li>1.21.10</li><li>1.21.11</li><li>26.1</li><li>26.1.1</li><li>26.1.2</li><li>26.2</li><li>26.3</li>
+          </ul>
+          <p>Fabric Loader picks the matching internal build. Mod Menu lists Redy once.</p>
+        </div>
+        <ol class="steps">
+          <li><span class="step-n">1</span><p>Install <a href="https://fabricmc.net/use/installer/">Fabric Loader</a> 0.19.3 or newer for your Minecraft version. Java 21 or newer.</p></li>
+          <li><span class="step-n">2</span><p>Put <a href="https://cdn.modrinth.com/data/moTEoCrK/versions/LroQZz1Z/redy-crosshair-1.0.3.jar" download><code>redy-crosshair-1.0.3.jar</code></a> in <code>.minecraft/mods</code>.</p></li>
+          <li><span class="step-n">3</span><p>Start the game. Open Options and press the crosshair button at the top right.</p></li>
+        </ol>
+      </div>
+      <div class="install-col">
+        <table class="needs">
+          <caption>What it needs</caption>
+          <tbody>
+            <tr><th scope="row">Required</th><td>Fabric Loader 0.19.3+, Java 21+</td></tr>
+            <tr><th scope="row">Optional</th><td>Mod Menu, for a settings gear in the mod list</td></tr>
+            <tr><th scope="row">Not needed</th><td>Fabric API, Cloth Config, YACL</td></tr>
+            <tr><th scope="row">Side</th><td>Client only</td></tr>
+            <tr><th scope="row">License</th><td>MIT, fine to bundle in a modpack</td></tr>
+            <tr><th scope="row">Conflicts</th><td>Centered Crosshair and similar no longer crash, but their offset is skipped while Redy colors. Use True center.</td></tr>
+            <tr><th scope="row">Modrinth</th><td><code>redy-crosshair</code>, project ID <code>moTEoCrK</code></td></tr>
+            <tr><th scope="row">Config</th><td><a href="#modpacks">Pack defaults below</a></td></tr>
+          </tbody>
+        </table>
+        <figure class="options-shot">
+          <div class="options-frame">
+            <img src="img/options-row.webp" width="746" height="214" loading="lazy" decoding="async" alt="Top of Minecraft's Options screen: the FOV slider, the Online button and, right of the Options title, a square button showing a red plus.">
+            <i class="options-mark" aria-hidden="true"></i>
+          </div>
+          <figcaption>Step 3 in Minecraft 26.3: the button right of the Options title.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="changelog" id="changelog" aria-labelledby="changelog-title">
+    <div class="section-head">
+      <h2 id="changelog-title">Changelog</h2>
+    </div>
+    <ol class="releases">
+      <li>
+        <p class="release-meta"><time datetime="2026-10-31">31 Oct 2026</time><span>1.0.3</span></p>
+        <ul>
+          <li>New settings screen on Minecraft 26.1 and newer: live Normal, Target and Crit previews and one-click colors.</li>
+          <li>The crosshair and the corner brackets have separate colors for Target and Crit, and each can be turned off.</li>
+          <li>Added True center, which puts the crosshair in the exact middle of the window.</li>
+          <li>Fixed a startup crash next to other mods that change the crosshair, such as Centered Crosshair.</li>
+          <li>Settings from earlier versions carry over unchanged.</li>
+        </ul>
+      </li>
+      <li>
+        <p class="release-meta"><time datetime="2026-10-06">6 Oct 2026</time><span>1.0.2</span></p>
+        <ul>
+          <li>Added support for Minecraft 26.3 and its new rendering API.</li>
+          <li>Kept 1.21 through 1.21.11 and 26.1 through 26.2 in the same jar.</li>
+        </ul>
+      </li>
+      <li>
+        <p class="release-meta"><time datetime="2026-08-07">7 Aug 2026</time><span>1.0.1</span></p>
+        <ul>
+          <li>The crit color no longer appears before custom or modded weapons reach their required charge.</li>
+          <li>Malformed or unreadable config files fall back to defaults instead of disabling the mod.</li>
+          <li>Automated compatibility checks on Minecraft 1.21.1 and 26.2.</li>
+        </ul>
+      </li>
+      <li>
+        <p class="release-meta"><time datetime="2026-07-13">13 Jul 2026</time><span>1.0.0</span></p>
+        <ul>
+          <li>First release: red on attackable targets, resource-pack crosshairs kept, color wheel, hex and RGB, blending options, Options-screen button, optional Mod Menu, no Fabric API.</li>
+        </ul>
+        <figure class="release-shot">
+          <img src="img/classic-screen-840.webp" srcset="img/classic-screen-420.webp 420w, img/classic-screen-840.webp 840w" sizes="420px" width="420" height="225" loading="lazy" decoding="async" alt="The classic Redy Crosshair settings screen: a color wheel, a brightness bar, a hex field showing #FF0000, red, green and blue fields and a live preview.">
+          <figcaption>The classic settings screen, before 1.0.3.</figcaption>
+        </figure>
+      </li>
+    </ol>
+    <p class="more"><a href="https://modrinth.com/mod/redy-crosshair/versions">All files on Modrinth</a></p>
+  </section>
+
+  <section class="modpacks" id="modpacks" aria-labelledby="modpacks-title">
+    <div class="section-head">
+      <h2 id="modpacks-title">For modpacks</h2>
+    </div>
+    <div class="config">
+      <div class="config-text">
+        <p>Settings live in <code>config/redycrosshair.properties</code>. Ship this file to set your pack's defaults; these are the mod's own defaults, written the way the mod writes them, with <code>#</code> escaped.</p>
+        <p>The mod writes the file the first time someone closes its settings screen. Missing or invalid values use the defaults.</p>
+        <dl class="keys">
+          <div><dt><code>enabled</code></dt><dd>Redy on or off.</dd></div>
+          <div><dt><code>tintCrosshair</code> <code>showBrackets</code></dt><dd>Target crosshair and brackets on or off, with <code>crosshairColor</code> and <code>bracketsColor</code>.</dd></div>
+          <div><dt><code>critColorEnabled</code></dt><dd>Turns Crit on. The <code>crit</code> keys mirror the Target ones.</dd></div>
+          <div><dt>Solid</dt><dd>Never: <code>disableBlending=false</code>. On target: both <code>true</code>. Always: <code>disableBlending=true</code>, <code>disableBlendingOnlyWhileRedy=false</code>.</dd></div>
+          <div><dt><code>trueCenter</code></dt><dd>Position: Default or True center.</dd></div>
+        </dl>
+      </div>
+      <figure class="code">
+        <figcaption><span>config/redycrosshair.properties</span><span class="sr" data-copy-status aria-live="polite"></span><button type="button" class="copy" data-copy="config-defaults">Copy</button></figcaption>
+<pre id="config-defaults"><code>enabled=true
+tintCrosshair=true
+crosshairColor=\#FF0000
+showBrackets=false
+bracketsColor=\#FF0000
+critColorEnabled=false
+critTintCrosshair=true
+critCrosshairColor=\#0080FF
+critShowBrackets=false
+critBracketsColor=\#0080FF
+disableBlending=true
+disableBlendingOnlyWhileRedy=true
+trueCenter=false</code></pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="end" aria-labelledby="end-title">
+    <div class="end-mark" aria-hidden="true"><i></i></div>
+    <h2 id="end-title">Ready to hit.</h2>
+    <div class="actions actions-end">
+      <a class="btn btn-primary" data-action="jar" href="https://cdn.modrinth.com/data/moTEoCrK/versions/LroQZz1Z/redy-crosshair-1.0.3.jar" download>Download 1.0.3 <small>532 KB</small></a>
+      <a class="btn btn-secondary" data-action="modrinth" href="https://modrinth.com/mod/redy-crosshair">Open on Modrinth</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <p>Redy Crosshair by artriy. MIT. <a href="https://github.com/artriy/redy-crosshair">Source</a> <a href="https://github.com/artriy/redy-crosshair/issues">Report an issue</a> <a href="https://modrinth.com/mod/redy-crosshair">Modrinth</a></p>
+  <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The world at the top is redrawn for this site; the in-game captures are real.</p>
+</footer>
+</body>
+</html>
