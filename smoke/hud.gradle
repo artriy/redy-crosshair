@@ -1,0 +1,76 @@
+def minecraftVersion = project.minecraftVersion
+def runtimeLoaderVersion = project.findProperty('runtimeLoaderVersion') ?: rootProject.loaderVersion
+def withModMenu = project.hasProperty('modmenuVersion')
+def smokeSources = withModMenu ? 'hud' : 'hud/bare'
+def runDirectory = rootProject.file("../build/smoke-run-${minecraftVersion}${withModMenu ? '' : '-bare'}")
+def releaseJar = rootProject.file("../build/release/redy-crosshair-${rootProject.redyVersion}.jar")
+
+repositories {
+    mavenCentral()
+    if (withModMenu) {
+        maven {
+            name = 'Modrinth'
+            url = 'https://api.modrinth.com/maven'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    implementation "net.fabricmc:fabric-loader:${runtimeLoaderVersion}"
+    if (withModMenu) {
+        implementation "maven.modrinth:modmenu:${project.modmenuVersion}"
+    }
+}
+
+sourceSets.main.java.srcDir rootProject.file("${smokeSources}/java")
+sourceSets.main.resources.srcDir rootProject.file("${smokeSources}/resources")
+if (withModMenu) {
+    sourceSets.main.java.srcDir rootProject.file('common/java')
+}
+
+processResources {
+    inputs.property 'loader_version', rootProject.loaderVersion
+    inputs.property 'minecraft_version', minecraftVersion
+    filesMatching('fabric.mod.json') {
+        expand(loader_version: rootProject.loaderVersion, minecraft_version: minecraftVersion)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+loom {
+    runs {
+        client {
+            runDir runDirectory.absolutePath
+        }
+    }
+}
+
+tasks.register('resetSmokeConfig', Delete) {
+    delete new File(runDirectory, 'config/redycrosshair.properties')
+}
+
+tasks.register('prepareRedyMod', Sync) {
+    dependsOn rootProject.tasks.named('buildRedyRelease')
+    dependsOn tasks.named('resetSmokeConfig')
+    from releaseJar
+    into new File(runDirectory, 'mods')
+}
+
+tasks.named('runClient') {
+    dependsOn tasks.named('prepareRedyMod')
+    jvmArgs '-Dmixin.debug.countInjections=true'
+    if (withModMenu) {
+        jvmArgs "-Dredycrosshair.expectedMinecraftVersion=${minecraftVersion}"
+        jvmArgs "-Dredycrosshair.expectedVersion=${rootProject.redyVersion}"
+        jvmArgs "-Dredycrosshair.expectedImplVersion=${project.expectedImplVersion}"
+    }
+}

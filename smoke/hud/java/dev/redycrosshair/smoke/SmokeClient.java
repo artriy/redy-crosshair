@@ -12,7 +12,6 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.CommonComponents;
@@ -32,14 +31,16 @@ public final class SmokeClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        SmokeChecks.Context context = SmokeChecks.verify("net.minecraft.client.gui.Hud", "26.3");
-        Thread smoke = new Thread(() -> run(context), "redycrosshair-26.3-smoke");
+        String minecraftVersion = System.getProperty("redycrosshair.expectedMinecraftVersion");
+        SmokeChecks.Context context = SmokeChecks.verify("net.minecraft.client.gui.Hud", minecraftVersion);
+        Thread smoke = new Thread(() -> run(context), "redycrosshair-" + minecraftVersion + "-smoke");
         smoke.setDaemon(true);
         smoke.start();
     }
 
     private static void run(SmokeChecks.Context context) {
         Minecraft client = Minecraft.getInstance();
+        String minecraftVersion = context.minecraftVersion();
         try {
             await(client, () -> {
                 if (client.gui != null && client.gui.screen() instanceof AccessibilityOnboardingScreen onboarding) {
@@ -50,9 +51,9 @@ public final class SmokeClient implements ClientModInitializer {
             }, "title screen");
             onClient(client, () -> {
                 Path runDirectory = client.gameDirectory.toPath().toRealPath();
-                if (!runDirectory.endsWith(Path.of("build", "smoke-run-26.3"))
+                if (!runDirectory.endsWith(Path.of("build", "smoke-run-" + minecraftVersion))
                     || !client.getLevelSource().getBaseDir().toAbsolutePath().normalize().startsWith(runDirectory)) {
-                    throw new IllegalStateException("Smoke refuses world creation outside build/smoke-run-26.3: " + runDirectory);
+                    throw new IllegalStateException("Smoke refuses world creation outside its build directory: " + runDirectory);
                 }
                 client.gui.setScreen(context.configFactory().create(client.gui.screen()));
                 return null;
@@ -96,8 +97,8 @@ public final class SmokeClient implements ClientModInitializer {
                 }
                 preview.mouseReleased(red);
                 preview.setFocused(hex);
-                if (!preview.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0))
-                    || wheel.visible || client.gui.screen() != preview
+                if (!preview.keyPressed(SmokeWidgets.enterKey())
+                    || SmokeWidgets.isVisible(wheel) || client.gui.screen() != preview
                     || !(preview.getFocused() instanceof AbstractWidget focused
                         && focused.getMessage().getContents() instanceof TranslatableContents text
                         && text.getKey().equals("redycrosshair.custom"))) {
@@ -106,9 +107,9 @@ public final class SmokeClient implements ClientModInitializer {
                 System.out.println("REDY_COLOR_INPUT_OK wheel=click brightness=click-and-drag hex=synchronized picker=enter-closed");
                 return null;
             });
-            capture(client, "26.3-preview.png");
-            checkLayouts(client, preview);
-            System.out.println("REDY_PREVIEW_OK minecraft=26.3 screenshot=26.3-preview.png");
+            capture(client, minecraftVersion + "-preview.png");
+            checkLayouts(client, preview, minecraftVersion);
+            System.out.println("REDY_PREVIEW_OK minecraft=" + minecraftVersion + " screenshot=" + minecraftVersion + "-preview.png");
             onClient(client, () -> {
                 preview.onClose();
                 Screen parent = client.gui.screen();
@@ -144,7 +145,7 @@ public final class SmokeClient implements ClientModInitializer {
                 if (!(client.gui.screen() instanceof CreateWorldScreen create)) {
                     throw new IllegalStateException("Vanilla testWorld did not open CreateWorldScreen");
                 }
-                create.getUiState().setName("Redy 26.3 smoke");
+                create.getUiState().setName("Redy " + minecraftVersion + " smoke");
                 create.getUiState().setSeed("263");
                 Method onCreate = CreateWorldScreen.class.getDeclaredMethod("onCreate");
                 onCreate.setAccessible(true);
@@ -168,16 +169,16 @@ public final class SmokeClient implements ClientModInitializer {
                     && client.gui.screen() == null && client.player.connection.getPlayerInfo(client.player.getUUID()) != null;
             }, "flat test-world player");
             onClient(client, () -> {
-                GameplayChecks.run(client);
+                GameplayChecks.run(client, minecraftVersion);
                 return null;
             });
             Thread.sleep(2_000L);
-            capture(client, "26.3-gameplay.png");
+            capture(client, minecraftVersion + "-gameplay.png");
             System.out.println(
                 "REDY_CROSSHAIR_SMOKE_OK minecraft=" + context.minecraftVersion()
                     + " outer=" + context.outerVersion()
                     + " impl=" + context.implementationVersion()
-                    + " preview=rendered gameplay=checked rendering=extracted screenshot=26.3-gameplay.png"
+                    + " preview=rendered gameplay=checked rendering=extracted screenshot=" + minecraftVersion + "-gameplay.png"
             );
             onClient(client, () -> {
                 client.stop();
@@ -223,7 +224,7 @@ public final class SmokeClient implements ClientModInitializer {
         return Integer.parseInt(hex, hex.startsWith("#") ? 1 : 0, hex.length(), 16);
     }
 
-    private static void checkLayouts(Minecraft client, Screen preview) throws Exception {
+    private static void checkLayouts(Minecraft client, Screen preview, String minecraftVersion) throws Exception {
         int savedScale = onClient(client, () -> client.options.guiScale().get());
         int[][] sizes = new int[LAYOUTS.length + 1][];
         System.arraycopy(LAYOUTS, 0, sizes, 0, LAYOUTS.length);
@@ -245,7 +246,7 @@ public final class SmokeClient implements ClientModInitializer {
                 if (i == 1) {
                     onClient(client, () -> {
                         EditBox hex = (EditBox)preview.children().stream()
-                            .filter(child -> child instanceof EditBox box && box.visible)
+                            .filter(child -> child instanceof EditBox box && SmokeWidgets.isVisible(box))
                             .findFirst().orElseThrow(() -> new IllegalStateException("Picker closed during resize"));
                         if (!hex.getValue().equals(pickerHex[0])) {
                             throw new IllegalStateException("Picker changed from " + pickerHex[0] + " to '" + hex.getValue() + "' on resize");
@@ -260,27 +261,27 @@ public final class SmokeClient implements ClientModInitializer {
                     return null;
                 });
                 Thread.sleep(500L);
-                capture(client, "26.3-preview-" + size + ".png");
+                capture(client, minecraftVersion + "-preview-" + size + ".png");
                 if (i == 0) {
                     onClient(client, () -> {
                         clickWidget(preview, "redycrosshair.custom");
                         requireLayout(preview, size + " picker");
                         pickerHex[0] = ((EditBox)preview.children().stream()
-                            .filter(child -> child instanceof EditBox box && box.visible).findFirst().orElseThrow()).getValue();
+                            .filter(child -> child instanceof EditBox box && SmokeWidgets.isVisible(box)).findFirst().orElseThrow()).getValue();
                         if (!pickerHex[0].matches("#[0-9A-F]{6}")) {
                             throw new IllegalStateException("Picker opened without a color: '" + pickerHex[0] + "'");
                         }
                         return null;
                     });
                 }
-                System.out.println("REDY_LAYOUT_OK gui=" + size + " screenshot=26.3-preview-" + size + ".png");
+                System.out.println("REDY_LAYOUT_OK gui=" + size + " screenshot=" + minecraftVersion + "-preview-" + size + ".png");
             }
         }
     }
 
     private static void requireLayout(Screen screen, String size) {
         List<AbstractWidget> widgets = screen.children().stream()
-            .filter(child -> child instanceof AbstractWidget widget && widget.visible)
+            .filter(child -> child instanceof AbstractWidget widget && SmokeWidgets.isVisible(widget))
             .map(AbstractWidget.class::cast)
             .toList();
         for (int i = 0; i < widgets.size(); i++) {

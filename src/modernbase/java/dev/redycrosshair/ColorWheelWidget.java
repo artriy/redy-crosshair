@@ -2,7 +2,6 @@ package dev.redycrosshair;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.ComponentPath;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -11,7 +10,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.function.IntConsumer;
 
-public final class ColorWheelWidget extends AbstractWidget {
+public final class ColorWheelWidget extends SettingsGui.Widget {
     private static final int SAMPLE_SIZE = 2;
     private static final int VALUE_GAP = 5;
     private static final int VALUE_HEIGHT = 12;
@@ -39,7 +38,7 @@ public final class ColorWheelWidget extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         int radius = this.diameter / 2;
         float center = (this.diameter - 1) / 2.0F;
         for (int py = 0; py < this.diameter; py += SAMPLE_SIZE) {

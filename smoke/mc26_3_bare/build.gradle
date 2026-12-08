@@ -2,48 +2,5 @@ plugins {
     id 'net.fabricmc.fabric-loom'
 }
 
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    minecraft 'com.mojang:minecraft:26.3'
-    implementation "net.fabricmc:fabric-loader:${rootProject.loaderVersion}"
-}
-
-processResources {
-    inputs.property 'loader_version', rootProject.loaderVersion
-    filesMatching('fabric.mod.json') {
-        expand(loader_version: rootProject.loaderVersion)
-    }
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.release = 25
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
-}
-
-def runDirectory = rootProject.file('../build/smoke-run-26.3-bare')
-def releaseJar = rootProject.file("../build/release/redy-crosshair-${rootProject.redyVersion}.jar")
-
-loom {
-    runs {
-        client {
-            runDir runDirectory.absolutePath
-        }
-    }
-}
-
-tasks.register('prepareRedyMod', Sync) {
-    dependsOn rootProject.tasks.named('buildRedyRelease')
-    from releaseJar
-    into new File(runDirectory, 'mods')
-}
-
-tasks.named('runClient') {
-    dependsOn tasks.named('prepareRedyMod')
-}
+ext.minecraftVersion = '26.3'
+apply from: rootProject.file('hud.gradle')

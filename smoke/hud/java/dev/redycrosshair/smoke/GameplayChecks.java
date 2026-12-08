@@ -1,7 +1,6 @@
 package dev.redycrosshair.smoke;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
@@ -10,7 +9,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -53,22 +51,31 @@ final class GameplayChecks {
     private final Method attackableTarget;
     private final Method canCriticalHit;
     private final Method extractCrosshair;
+    private final Object crosshairPipeline;
+    private final Object texturedPipeline;
 
-    private GameplayChecks(Minecraft client) throws ReflectiveOperationException {
+    private GameplayChecks(Minecraft client, String minecraftVersion) throws ReflectiveOperationException {
         this.client = client;
         this.config = Class.forName("dev.redycrosshair.RedyCrosshairConfig");
         Class<?> targeting = Class.forName("dev.redycrosshair.RedyCrosshairTargeting");
         this.attackableTarget = targeting.getMethod("attackableTarget", Minecraft.class);
         this.canCriticalHit = targeting.getMethod("canCriticalHit", Minecraft.class, Entity.class);
-        this.extractCrosshair = Hud.class.getDeclaredMethod("extractCrosshair", GuiGraphicsExtractor.class, DeltaTracker.class);
+        boolean renderPearl = minecraftVersion.equals("26.3");
+        Class<?> pipelines = Class.forName(renderPearl
+            ? "net.minecraft.client.renderer.RenderPipelines" : "net.minecraft.client.gui.GuiPipeline");
+        this.crosshairPipeline = pipelines.getField("CROSSHAIR").get(null);
+        this.texturedPipeline = pipelines.getField(renderPearl ? "GUI_TEXTURED" : "TEXTURED").get(null);
+        this.extractCrosshair = renderPearl
+            ? Hud.class.getDeclaredMethod("extractCrosshair", GuiGraphicsExtractor.class, DeltaTracker.class)
+            : Hud.class.getDeclaredMethod("extractCrosshair", GuiGraphicsExtractor.class);
         this.extractCrosshair.setAccessible(true);
     }
 
-    static void run(Minecraft client) throws Exception {
+    static void run(Minecraft client, String minecraftVersion) throws Exception {
         if (!client.isSameThread() || client.player == null || client.level == null) {
             throw new IllegalStateException("Gameplay checks require the client thread and a loaded world");
         }
-        new GameplayChecks(client).runCases();
+        new GameplayChecks(client, minecraftVersion).runCases();
     }
 
     private void runCases() throws Exception {
@@ -87,6 +94,7 @@ final class GameplayChecks {
         }
         Entity savedTarget = this.client.crosshairPickEntity;
         Vec3 savedPosition = player.position();
+        Vec3 savedVelocity = player.getDeltaMovement();
         double savedFallDistance = player.fallDistance;
         boolean savedGround = player.onGround();
         boolean savedSprint = player.isSprinting();
@@ -96,13 +104,13 @@ final class GameplayChecks {
         MobEffectInstance blindness = player.getEffect(MobEffects.BLINDNESS);
         MobEffectInstance savedBlindness = blindness == null ? null : new MobEffectInstance(blindness);
         Field cooldown = field(LivingEntity.class, "attackStrengthTicker");
-        Field water = field(Entity.class, "wasTouchingWater");
+        Method updateFluids = Entity.class.getDeclaredMethod("updateFluidInteraction");
+        updateFluids.setAccessible(true);
         Field cachedBlock = field(Entity.class, "inBlockState");
         Field lastClimbable = field(LivingEntity.class, "lastClimbablePos");
         Field boardingCooldown = field(Entity.class, "boardingCooldown");
         Field handsBusy = field(LocalPlayer.class, "handsBusy");
         int savedCooldown = cooldown.getInt(player);
-        boolean savedWater = water.getBoolean(player);
         Object savedCachedBlock = cachedBlock.get(player);
         Object savedLastClimbable = lastClimbable.get(player);
         int savedBoardingCooldown = boardingCooldown.getInt(player);
@@ -136,7 +144,7 @@ final class GameplayChecks {
             this.client.level.setBlock(probe, Blocks.AIR.defaultBlockState(), 2);
             cachedBlock.set(player, null);
             player.removeEffect(MobEffects.BLINDNESS);
-            water.setBoolean(player, false);
+            updateFluids.invoke(player);
             player.setSprinting(false);
             player.setOnGround(false);
             player.fallDistance = 1.0;
@@ -144,10 +152,10 @@ final class GameplayChecks {
 
             target(null, null, "no-target");
             target(zombie, zombie, "living-target");
-            render("target-tint", RenderPipelines.GUI_TEXTURED, TARGET);
+            render("target-tint", texturedPipeline, TARGET);
             zombie.setHealth(0.0F);
             target(zombie, null, "dead-target");
-            render("dead-white", RenderPipelines.CROSSHAIR, -1);
+            render("dead-white", crosshairPipeline, -1);
             zombie.setHealth(zombie.getMaxHealth());
             require(!droppedItem.isAttackable(), "ItemEntity fixture must be unattackable");
             target(droppedItem, null, "unattackable-target");
@@ -156,7 +164,7 @@ final class GameplayChecks {
             target(zombie, zombie, "living-restored");
             set("Enabled", false);
             target(zombie, null, "disabled-target");
-            render("disabled-white", RenderPipelines.CROSSHAIR, -1);
+            render("disabled-white", crosshairPipeline, -1);
             set("Enabled", true);
             setMode.invoke(info, GameType.SPECTATOR);
             require(player.isSpectator(), "PlayerInfo did not make real player a spectator");
@@ -181,11 +189,15 @@ final class GameplayChecks {
             cachedBlock.set(player, null);
             require(player.onClimbable(), "Real ladder fixture is not climbable");
             critical(zombie, false, "climbing");
-            this.client.level.setBlock(probe, Blocks.AIR.defaultBlockState(), 2);
             cachedBlock.set(player, null);
-            water.setBoolean(player, true);
+            this.client.level.setBlock(probe, Blocks.WATER.defaultBlockState(), 2);
+            updateFluids.invoke(player);
+            require(player.isInWater(), "Real water fixture did not put player in water");
+            player.fallDistance = 1.0;
             critical(zombie, false, "water");
-            water.setBoolean(player, false);
+            this.client.level.setBlock(probe, Blocks.AIR.defaultBlockState(), 2);
+            updateFluids.invoke(player);
+            critical(zombie, true, "back-out-of-water");
             player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 200));
             require(player.hasEffect(MobEffects.BLINDNESS), "Blindness fixture was not applied");
             critical(zombie, false, "blindness");
@@ -200,58 +212,59 @@ final class GameplayChecks {
             critical(zombie, true, "prerequisites-restored");
             System.out.println("REDY_GAMEPLAY_CRIT_OK cases=ready,nonliving,null,cooldown,fall-distance,ground,ladder,water,blindness,passenger,sprint");
 
-            render("crit-disabled-target-precedence", RenderPipelines.GUI_TEXTURED, TARGET);
+            render("crit-disabled-target-precedence", texturedPipeline, TARGET);
             set("CritColorEnabled", true);
-            render("critical-precedence", RenderPipelines.GUI_TEXTURED, CRITICAL);
+            render("critical-precedence", texturedPipeline, CRITICAL);
             player.setSprinting(true);
-            render("sprint-target-precedence", RenderPipelines.GUI_TEXTURED, TARGET);
+            render("sprint-target-precedence", texturedPipeline, TARGET);
             player.setSprinting(false);
             ItemStack spear = new ItemStack(Items.WOODEN_SPEAR);
             require(spear.has(DataComponents.PIERCING_WEAPON), "Spear fixture lacks PIERCING_WEAPON");
             player.setItemSlot(EquipmentSlot.MAINHAND, spear);
-            render("piercing-target-precedence", RenderPipelines.GUI_TEXTURED, TARGET);
+            render("piercing-target-precedence", texturedPipeline, TARGET);
             player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
             set("CritColorEnabled", false);
             part("BRACKETS", true, BRACKETS);
-            render("target-crosshair-and-brackets", RenderPipelines.GUI_TEXTURED, TARGET, BRACKETS);
+            render("target-crosshair-and-brackets", texturedPipeline, TARGET, BRACKETS);
             part("CROSSHAIR", false, TARGET);
-            render("target-brackets-only", RenderPipelines.GUI_TEXTURED, -1, BRACKETS);
+            render("target-brackets-only", texturedPipeline, -1, BRACKETS);
             set("CritColorEnabled", true);
-            render("critical-own-parts", RenderPipelines.GUI_TEXTURED, CRITICAL);
+            render("critical-own-parts", texturedPipeline, CRITICAL);
             part("CRIT_CROSSHAIR", false, CRITICAL);
             part("CRIT_BRACKETS", true, CRITICAL);
-            render("critical-brackets-only", RenderPipelines.GUI_TEXTURED, -1, CRITICAL);
+            render("critical-brackets-only", texturedPipeline, -1, CRITICAL);
             set("Enabled", false);
-            render("disabled-parts", RenderPipelines.CROSSHAIR, -1);
+            render("disabled-parts", crosshairPipeline, -1);
             set("Enabled", true);
             set("CritColorEnabled", false);
             part("CROSSHAIR", true, TARGET);
             part("BRACKETS", false, TARGET);
             set("DisableBlending", false);
-            render("blending-enabled-target", RenderPipelines.CROSSHAIR, TARGET);
+            render("blending-enabled-target", crosshairPipeline, TARGET);
             set("DisableBlending", true);
             this.client.crosshairPickEntity = null;
-            render("blending-inactive", RenderPipelines.CROSSHAIR, -1);
+            render("blending-inactive", crosshairPipeline, -1);
             set("DisableBlendingOnlyWhileRedy", false);
-            render("blending-disabled-always", RenderPipelines.GUI_TEXTURED, -1);
+            render("blending-disabled-always", texturedPipeline, -1);
             set("Enabled", false);
-            render("disabled-overrides-global-blending", RenderPipelines.CROSSHAIR, -1);
+            render("disabled-overrides-global-blending", crosshairPipeline, -1);
             set("TrueCenter", true);
-            requireCenter("disabled-keeps-vanilla-position", render("disabled-keeps-vanilla-position", RenderPipelines.CROSSHAIR, -1), false);
+            requireCenter("disabled-keeps-vanilla-position", render("disabled-keeps-vanilla-position", crosshairPipeline, -1), false);
             set("Enabled", true);
-            requireCenter("true-center", render("true-center", RenderPipelines.GUI_TEXTURED, -1), true);
+            requireCenter("true-center", render("true-center", texturedPipeline, -1), true);
             System.out.println("REDY_RENDER_EXTRACT_OK cases=tint,crit-disabled,critical,sprint,piercing,crosshair-and-brackets,brackets-only,critical-own-parts,critical-brackets-only,disabled,disabled-parts,blend-active,blend-inactive,blend-always,disabled-global-blend,disabled-vanilla-position,true-center");
         } finally {
             player.stopRiding();
             this.client.level.setBlock(probe, savedBlock, 2);
             player.setPos(savedPosition);
+            updateFluids.invoke(player);
+            player.setDeltaMovement(savedVelocity);
             player.setPose(savedPose);
             player.setItemSlot(EquipmentSlot.MAINHAND, savedHand);
             player.setSprinting(savedSprint);
             player.setOnGround(savedGround);
             player.fallDistance = savedFallDistance;
             cooldown.setInt(player, savedCooldown);
-            water.setBoolean(player, savedWater);
             cachedBlock.set(player, savedCachedBlock);
             lastClimbable.set(player, savedLastClimbable);
             boardingCooldown.setInt(player, savedBoardingCooldown);
@@ -282,10 +295,14 @@ final class GameplayChecks {
         require((boolean)this.canCriticalHit.invoke(null, this.client, target) == expected, "Critical case failed: " + name);
     }
 
-    private List<BlitRenderState> render(String name, RenderPipeline pipeline, int... colors) throws ReflectiveOperationException {
+    private List<BlitRenderState> render(String name, Object pipeline, int... colors) throws ReflectiveOperationException {
         GuiRenderState state = new GuiRenderState();
         GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(this.client, state, 0, 0);
-        this.extractCrosshair.invoke(this.client.gui.hud, graphics, DeltaTracker.ZERO);
+        if (this.extractCrosshair.getParameterCount() == 1) {
+            this.extractCrosshair.invoke(this.client.gui.hud, graphics);
+        } else {
+            this.extractCrosshair.invoke(this.client.gui.hud, graphics, DeltaTracker.ZERO);
+        }
         List<BlitRenderState> blits = new ArrayList<>();
         state.forEachElement(element -> {
             require(element instanceof BlitRenderState, "Unexpected crosshair state: " + element.getClass().getName());
@@ -298,7 +315,7 @@ final class GameplayChecks {
                 : Identifier.fromNamespaceAndPath("redycrosshair", "crosshair_indicator");
             TextureAtlasSprite sprite = this.client.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI).getSprite(spriteId);
             require(sprite.contents().name().equals(spriteId), name + ": missing sprite " + spriteId);
-            require(blit.pipeline() == pipeline, name + ": wrong RenderPearl pipeline");
+            require(blit.pipeline() == pipeline, name + ": wrong GUI pipeline");
             require(blit.color() == colors[i], name + ": wrong tint " + Integer.toHexString(blit.color()));
             require(blit.x0() == (graphics.guiWidth() - 15) / 2 && blit.y0() == (graphics.guiHeight() - 15) / 2
                 && blit.x1() - blit.x0() == 15 && blit.y1() - blit.y0() == 15, name + ": wrong crosshair bounds");

@@ -1,0 +1,9 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+ext.minecraftVersion = '26.4'
+ext.runtimeLoaderVersion = '0.20.1'
+ext.modmenuVersion = '22.0.0-beta.2'
+ext.expectedImplVersion = '1.0.13'
+apply from: rootProject.file('hud.gradle')

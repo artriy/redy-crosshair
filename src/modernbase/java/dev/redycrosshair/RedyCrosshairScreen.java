@@ -4,7 +4,6 @@ import dev.redycrosshair.RedyCrosshairConfig.Part;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -22,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 
-public final class RedyCrosshairScreen extends Screen {
+public final class RedyCrosshairScreen extends SettingsGui.Panel {
     private static final int PANEL_WIDTH = 310;
     private static final int PAD = 5;
     private static final int CONTENT_WIDTH = PANEL_WIDTH - PAD * 2;
@@ -230,7 +229,7 @@ public final class RedyCrosshairScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractPanel(GuiGraphicsExtractor graphics) {
         int panelX = this.contentX - PAD;
         int panelY = this.contentY - PAD;
         int panelBottom = panelY + panelHeight(this.scale);
@@ -252,7 +251,6 @@ public final class RedyCrosshairScreen extends Screen {
         } else {
             drawPicker(graphics);
         }
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
     private void drawPicker(GuiGraphicsExtractor graphics) {
@@ -272,11 +270,11 @@ public final class RedyCrosshairScreen extends Screen {
     private void refresh() {
         boolean rows = this.picking == null;
         for (AbstractWidget widget : this.rowWidgets) {
-            widget.visible = rows;
+            SettingsGui.setVisible(widget, rows);
             widget.active = this.redyCrosshairEnabled;
         }
         for (AbstractWidget widget : this.pickerWidgets) {
-            widget.visible = !rows;
+            SettingsGui.setVisible(widget, !rows);
         }
         this.hexField.setEditable(!rows);
         this.footerButton.setMessage(rows ? CommonComponents.GUI_DONE : CommonComponents.GUI_BACK);
@@ -504,7 +502,7 @@ public final class RedyCrosshairScreen extends Screen {
     private record RowIcon(Part part, int x, int y) {
     }
 
-    private final class Segment extends AbstractButton {
+    private final class Segment extends SettingsGui.Button {
         private final Component row;
         private final Choice choice;
         private final BooleanSupplier lit;
@@ -524,7 +522,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics) {
             boolean selected = this.choice.selected().getAsBoolean();
             boolean inEffect = this.active && this.lit.getAsBoolean();
             boolean hovered = this.active && isHovered();
@@ -553,7 +551,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
     }
 
-    private final class Switch extends AbstractButton {
+    private final class Switch extends SettingsGui.Button {
         private final BooleanSupplier value;
         private final Runnable toggle;
         private final boolean showLabel;
@@ -573,7 +571,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics) {
             boolean on = this.value.getAsBoolean();
             int trackX = getRight() - SWITCH_WIDTH;
             int trackY = getY() + 2;
@@ -602,7 +600,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
     }
 
-    private final class Swatch extends AbstractButton {
+    private final class Swatch extends SettingsGui.Button {
         private final Part part;
         private final int rgb;
 
@@ -663,7 +661,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics) {
             boolean inEffect = this.active && momentOn(this.part);
             boolean selected = selected();
             boolean hovered = this.active && isHovered();
@@ -725,7 +723,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
     }
 
-    private final class FlatButton extends AbstractButton {
+    private final class FlatButton extends SettingsGui.Button {
         private final Runnable action;
 
         private FlatButton(int x, int y, int width, Component message, Runnable action) {
@@ -739,7 +737,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics) {
             graphics.fill(getX(), getY(), getRight(), getBottom(), isHovered() ? TRACK_HOVER : TRACK);
             graphics.outline(getX(), getY(), this.width, this.height, isHovered() ? TEXT : LABEL);
             Font font = RedyCrosshairScreen.this.font;
@@ -755,7 +753,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
     }
 
-    private final class PreviewCard extends AbstractWidget {
+    private final class PreviewCard extends SettingsGui.Widget {
         private final Moment moment;
 
         private PreviewCard(Moment moment, int x, int y, int width, int height) {
@@ -766,7 +764,7 @@ public final class RedyCrosshairScreen extends Screen {
         }
 
         @Override
-        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             graphics.outline(getX(), getY(), this.width, this.height, EDGE);
             int sceneX = getX() + 1;
             int sceneY = getY() + 1;

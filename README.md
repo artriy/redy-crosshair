@@ -19,12 +19,12 @@ Redy Crosshair is a client-side Fabric mod that tints the active resource pack's
 
 ## Supported Minecraft versions
 
-The v1.0 universal JAR covers:
+The universal JAR covers:
 
 - 1.21 through 1.21.11
-- 26.1, 26.1.1, 26.1.2, 26.2, and 26.3
+- 26.1, 26.1.1, 26.1.2, 26.2, 26.3, and 26.4
 
-Release 1.0.2 adds a separate 26.3 implementation for Minecraft's RenderPearl rendering API while retaining the earlier renderers. The 26.3 implementation has an optimistic `>=26.3` range. For a future Minecraft version, test the existing universal JAR first. If it still works, only add that game-version tag to the existing release. If it does not work, add or update an internal implementation and bump the Redy Crosshair release version.
+Release 1.0.4 adds a separate 26.4 implementation for Minecraft's `GuiPipeline` rendering API while retaining the earlier renderers. The 26.4 implementation has an optimistic `>=26.4` range. For a future Minecraft version, test the current universal JAR first. If it still works, only add that game-version tag to the existing release. If it does not work, add or update an internal implementation and bump the Redy Crosshair release version.
 
 ## Build environment
 
@@ -39,7 +39,7 @@ No system Java installation is required. The launcher downloads the pinned Eclip
 The default build compiles every supported Minecraft implementation, creates the universal JAR, and checks the root and nested Fabric metadata. The release file is:
 
 ```text
-build/release/redy-crosshair-1.0.3.jar
+build/release/redy-crosshair-1.0.4.jar
 ```
 
 The version-specific subprojects are internal nested modules, not separate downloads.
@@ -52,11 +52,13 @@ Tracked smoke clients launch the oldest compatibility boundary, the last pre-Ren
 .\build.ps1 -p smoke :mc26_3:runClient
 .\build.ps1 -p smoke :mc26_3_bare:runClient
 .\build.ps1 -p smoke :mc26_2_compat:runClient
+.\build.ps1 -p smoke :mc26_4:runClient
+.\build.ps1 -p smoke :mc26_4_bare:runClient
 ```
 
-`mc26_3_bare` runs with Fabric Loader alone, fails unless Redy's translations and GUI sprites load, and saves an Options-screen screenshot in `build/smoke-run-26.3-bare/screenshots`. `mc26_2_compat` runs with Fabric Loader and [Centered Crosshair](https://modrinth.com/mod/centered-crosshair), which hooks the same crosshair draw call, enters a world, and draws the crosshair on a target; a Mixin conflict crashes it at startup.
+The `mc26_3_bare` and `mc26_4_bare` smokes run with Fabric Loader alone, fail unless Redy's translations and GUI sprites load, and save Options-screen screenshots in their run directories. `mc26_2_compat` runs with Fabric Loader and [Centered Crosshair](https://modrinth.com/mod/centered-crosshair), which hooks the same crosshair draw call, enters a world, and draws the crosshair on a target; a Mixin conflict crashes it at startup.
 
-The 26.3 smoke also creates an isolated flat world under `build/smoke-run-26.3`, checks target rejection and critical-hit conditions with real game entities, and verifies crosshair and bracket colors per part (including brackets only, crosshair only, and crit-only brackets), critical-color priority, and blending through the actual HUD extraction path. It exercises the custom-color picker (wheel clicks, brightness dragging, closing with Enter) and Options-screen navigation, resizes the window to 320x240, 427x240, and 640x360 GUI sizes, fails if any settings control leaves the screen or overlaps another or if the open picker loses its color on resize, and saves preview/world screenshots in `build/smoke-run-26.3/screenshots`. The 1.21.1, 26.2, and 26.3 smokes also check that settings files from older versions keep their look. Entity selection uses controlled fixtures; raycasting, server damage, and third-party mod/resource-pack combinations are not covered.
+The 26.3 and 26.4 smokes create isolated flat worlds in `build/smoke-run-26.3` and `build/smoke-run-26.4`. They verify target rejection, critical-hit conditions, per-part crosshair and bracket colors, blending, and True center through actual HUD extraction. They also verify the color picker, Options navigation, and layout at 320x240, 427x240, and 640x360, and save preview and gameplay screenshots in each run directory. The full smokes check that settings files from older versions keep their look. Entity selection uses controlled fixtures; raycasting, server damage, and arbitrary third-party mod/resource-pack combinations are not covered.
 
 ## Updating for a Minecraft release
 
@@ -65,7 +67,7 @@ First test the current universal JAR on the new Minecraft version. The latest im
 If Minecraft changed an API used by the mod, run:
 
 ```powershell
-.\update-minecraft.ps1 -MinecraftVersion 26.4
+.\update-minecraft.ps1 -MinecraftVersion 26.5
 ```
 
 The update command:
@@ -78,7 +80,7 @@ The update command:
 
 Use `-MinecraftDependency`, `-ModMenuVersion`, `-JavaVersion`, `-LoaderVersion`, `-LoomVersion`, or `-ModVersion` when the new release requires different values. A custom Minecraft dependency must be the new exact version or a range beginning at that version, such as `>=26.4 <26.5`; unsafe and unsupported expressions are rejected. Use `-WhatIf` to preview every calculated version and dependency without changing files.
 
-If compilation reports a changed Minecraft API, copy only the affected latest source variant to a new version-specific directory. For example, copy `src/modern263/java` to `src/modern264/java`, then replace `src/modern263/java` in the new project's `client_source_dirs`. Keep unchanged code in `src/common/java` and `src/modernbase/java`.
+If compilation reports a changed Minecraft API, copy only the affected latest source variant to a new version-specific directory. For example, copy `src/modern264/java` to `src/modern265/java`, then replace `src/modern264/java` in the new project's `client_source_dirs`. Keep unchanged code in the shared source directories.
 
 ## License
 
