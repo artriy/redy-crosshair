@@ -1,42 +1,31 @@
 package dev.redycrosshair;
 
+import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
 
-final class SettingsGui {
-    private SettingsGui() {
+abstract class SettingsGui extends SettingsInput {
+    protected abstract SettingsPanel preparePanel(int mouseX, int mouseY);
+
+    protected void returnTo(Screen parent) {
+        ScreenBridge.set(this.minecraft, parent);
     }
 
-    static void setVisible(AbstractWidget widget, boolean visible) {
+    protected static void show(AbstractWidget widget, boolean visible) {
         widget.setVisible(visible);
     }
 
-    abstract static class Panel extends Screen {
-        Panel(Component title) {
-            super(title);
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        SettingsPanel panel = preparePanel(graphics.mouseX(), graphics.mouseY());
+        if (panel.hovered != null) {
+            graphics.requestCursor(panel.hovered == SettingsControl.VALUE ? CursorTypes.IBEAM : CursorTypes.POINTING_HAND);
         }
-
-        @Override
-        public final void extractRenderState(GuiGraphicsExtractor graphics) {
-            extractPanel(graphics);
-            super.extractRenderState(graphics);
-        }
-
-        protected abstract void extractPanel(GuiGraphicsExtractor graphics);
-    }
-
-    abstract static class Button extends AbstractButton {
-        Button(int x, int y, int width, int height, Component message) {
-            super(x, y, width, height, message);
-        }
-    }
-
-    abstract static class Widget extends AbstractWidget {
-        Widget(int x, int y, int width, int height, Component message) {
-            super(x, y, width, height, message);
+        panel.texture.draw(graphics, panel.left, panel.top, panel.width, panel.height);
+        for (int i = 0; i < panel.previews.length; i++) {
+            RedyCrosshairPreview.drawCrosshair(graphics, panel.previewX(i), panel.previewY, panel.spriteSize, panel.previews[i]);
         }
     }
 }

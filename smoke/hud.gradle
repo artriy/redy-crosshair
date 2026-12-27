@@ -27,6 +27,7 @@ sourceSets.main.java.srcDir rootProject.file("${smokeSources}/java")
 sourceSets.main.resources.srcDir rootProject.file("${smokeSources}/resources")
 if (withModMenu) {
     sourceSets.main.java.srcDir rootProject.file('common/java')
+    sourceSets.main.java.srcDir rootProject.file('modern/java')
 }
 
 processResources {

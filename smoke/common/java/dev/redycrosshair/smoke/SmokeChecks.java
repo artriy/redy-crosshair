@@ -221,7 +221,7 @@ public final class SmokeChecks {
         config.getMethod("save").invoke(null);
     }
 
-    private static Properties loadProperties(FabricLoader loader) {
+    static Properties loadProperties(FabricLoader loader) {
         Path path = loader.getConfigDir().resolve("redycrosshair.properties");
         Properties properties = new Properties();
         try (Reader reader = Files.newBufferedReader(path)) {

@@ -17,6 +17,8 @@ dependencies {
 }
 
 sourceSets.main.java.srcDir rootProject.file('common/java')
+sourceSets.main.java.srcDir rootProject.file('modern/java')
+sourceSets.main.java.srcDir rootProject.file('widgetfield/java')
 
 processResources {
     inputs.property 'loader_version', rootProject.loaderVersion

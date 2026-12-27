@@ -6,13 +6,14 @@ Redy Crosshair is a client-side Fabric mod that tints the active resource pack's
 
 - Preserves the active resource pack's crosshair shape and transparency. Corner brackets are drawn as an overlay without replacing the pack's crosshair.
 - Uses Minecraft's own crosshair-picked entity, then rejects spectators, dead entities, and entities that skip attacks.
-- On Minecraft 26.1 and newer, the settings screen is one panel: three live previews (Normal, Target, Crit) drawn with the current vanilla or resource-pack crosshair and the real blend, then one labelled row per setting with every choice visible. Target and Crit each have a crosshair row and a brackets row, each with Off, eight presets and a custom color with a wheel and hex input, so the crosshair and brackets can be colored separately or turned off independently; picking anything in a Crit row turns crit colors on. Changes save when the screen closes, like vanilla options. Minecraft 1.21.x keeps the classic screen with an HSV wheel, hex and RGB input, and a live preview, editing one part at a time.
-- Optional critical-hit colors follow vanilla's actual crit requirements. They are off by default, with a bright blue (`#0080FF`) crosshair preselected.
+- Compare **Normal**, **Target**, and **Critical hit** previews with your resource pack's crosshair and the game's blending.
+- Under **Target colors** or **Critical hit colors**, select **Crosshair** or **Brackets** to edit that part. Choose **Off**, a preset, or a color on the wheel. Click **Hex** to switch to RGB input. Changes save when you close settings.
+- Critical hits use target colors by default. Pick a critical hit color to turn on separate colors. Switch them off to use target colors again without losing your choices.
 - The entire mod can be disabled from its settings screen; disabled mode leaves the resource-pack crosshair and its blending untouched.
 - Optional corner brackets (adapted from Crosshair Indicator) for the target and for crits, each in its own color, alongside or instead of the crosshair tint. Settings saved by older versions keep their look.
 - Configuration is available from the compact crosshair-logo button at the top-right of **Options**, and from Redy Crosshair's gear button when Mod Menu is installed. It is saved to `config/redycrosshair.properties`.
-- Blending is disabled by default only while Redy is active, producing a solid selected color instead of vanilla's inverted-color blend. Both blending switches apply to the crosshair and brackets and can be changed independently.
-- Optional **True center** (Minecraft 26.1 and newer, off by default) moves the crosshair from vanilla's rounded GUI position onto the exact middle of the window, snapped to whole screen pixels so the sprite stays sharp. Separate crosshair-centering mods no longer crash alongside Redy, but their offset is skipped while Redy colors the crosshair, so use True center instead of them.
+- **Solid color** controls when the crosshair and brackets keep their colors instead of blending with the background. Choose **Never**, **On target** (the default), or **Always**.
+- **True center** corrects small offsets from GUI scaling. It snaps the crosshair to whole screen pixels and is off by default. Use it instead of a separate centering mod, whose offset Minecraft can skip when Redy tints the crosshair.
 - No Fabric API, YACL, Cloth Config, or Mod Menu dependency. Only Fabric Loader is required; without Fabric API, Redy adds its own translations and sprites right above vanilla, so resource packs can still replace them.
 - One universal release JAR contains the small compatible implementations and lets Fabric Loader select the right one.
 - The selected compatibility implementation is marked as a hidden Mod Menu library child, so Redy Crosshair is the only normal mod-list entry.
@@ -58,7 +59,9 @@ Tracked smoke clients launch the oldest compatibility boundary, the last pre-Ren
 
 The `mc26_3_bare` and `mc26_4_bare` smokes run with Fabric Loader alone, fail unless Redy's translations and GUI sprites load, and save Options-screen screenshots in their run directories. `mc26_2_compat` runs with Fabric Loader and [Centered Crosshair](https://modrinth.com/mod/centered-crosshair), which hooks the same crosshair draw call, enters a world, and draws the crosshair on a target; a Mixin conflict crashes it at startup.
 
-The 26.3 and 26.4 smokes create isolated flat worlds in `build/smoke-run-26.3` and `build/smoke-run-26.4`. They verify target rejection, critical-hit conditions, per-part crosshair and bracket colors, blending, and True center through actual HUD extraction. They also verify the color picker, Options navigation, and layout at 320x240, 427x240, and 640x360, and save preview and gameplay screenshots in each run directory. The full smokes check that settings files from older versions keep their look. Entity selection uses controlled fixtures; raycasting, server damage, and arbitrary third-party mod/resource-pack combinations are not covered.
+The four Mod Menu clients check independent colors, the picker, focus, saved settings, and layout at 320x240, 427x240, and 640x360. They save screenshots in each run directory.
+
+The 26.3 and 26.4 clients also check Options navigation and create isolated flat worlds in `build/smoke-run-26.3` and `build/smoke-run-26.4`. They verify target rejection, critical-hit conditions, colors, blending, and True center through HUD extraction. Entity selection uses controlled fixtures. The checks do not cover raycasting, server damage, or arbitrary third-party mods and resource packs.
 
 ## Updating for a Minecraft release
 
@@ -85,6 +88,8 @@ If compilation reports a changed Minecraft API, copy only the affected latest so
 ## License
 
 MIT
+
+The settings screen uses the [Perfect UI](https://github.com/artriy/Perfect-UI) design system. Space Grotesk and JetBrains Mono are distributed under the SIL Open Font License 1.1. The [font licenses](src/universal/resources/assets/redycrosshair/settings) ship with the JAR.
 
 The optional indicator shape is adapted from [Crosshair Indicator](https://modrinth.com/mod/crosshair-indicator), which is published under CC0-1.0.
 

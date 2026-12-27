@@ -6,3 +6,4 @@ ext.minecraftVersion = '26.3'
 ext.modmenuVersion = '21.0.0'
 ext.expectedImplVersion = '1.0.12'
 apply from: rootProject.file('hud.gradle')
+sourceSets.main.java.srcDir rootProject.file('widgetfield/java')

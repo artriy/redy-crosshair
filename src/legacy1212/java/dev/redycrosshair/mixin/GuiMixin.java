@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.redycrosshair.RedyCrosshairConfig;
 import dev.redycrosshair.RedyCrosshairTargeting;
+import dev.redycrosshair.TrueCenter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -47,6 +48,16 @@ abstract class GuiMixin {
         int height,
         Operation<Void> original
     ) {
+        boolean trueCenter = RedyCrosshairConfig.shouldUseTrueCenter();
+        if (trueCenter) {
+            var window = this.minecraft.getWindow();
+            int guiScale = (int)window.getGuiScale();
+            graphics.pose().pushPose();
+            graphics.pose().translate(
+                TrueCenter.offset(window.getWidth(), guiScale, x, width),
+                TrueCenter.offset(window.getHeight(), guiScale, y, height), 0.0F
+            );
+        }
         Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
         boolean redyActive = target != null;
         boolean criticalHit = redyActive
@@ -84,6 +95,9 @@ abstract class GuiMixin {
                 GlStateManager.SourceFactor.ONE,
                 GlStateManager.DestFactor.ZERO
             );
+        }
+        if (trueCenter) {
+            graphics.pose().popPose();
         }
     }
 

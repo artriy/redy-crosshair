@@ -4,27 +4,19 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
-public final class RedyCrosshairPreview {
-    public static final int SPRITE_SIZE = 15;
+final class RedyCrosshairPreview {
     private static final Identifier CROSSHAIR = Identifier.fromNamespaceAndPath("minecraft", "hud/crosshair");
     private static final Identifier INDICATOR = Identifier.fromNamespaceAndPath("redycrosshair", "crosshair_indicator");
 
     private RedyCrosshairPreview() {
     }
 
-    static void drawCrosshair(GuiGraphicsExtractor graphics, int x, int y, int scale, CrosshairLook look) {
+    static void drawCrosshair(GuiGraphicsExtractor graphics, int x, int y, int size, CrosshairLook look) {
+        graphics.nextStratum();
         GuiPipeline pipeline = look.solid() ? GuiPipeline.TEXTURED : GuiPipeline.CROSSHAIR;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(scale, scale);
-        graphics.blitSprite(pipeline, CROSSHAIR, 0, 0, SPRITE_SIZE, SPRITE_SIZE, look.crosshairArgb());
+        graphics.blitSprite(pipeline, CROSSHAIR, x, y, size, size, look.crosshairArgb());
         if (look.brackets()) {
-            graphics.blitSprite(pipeline, INDICATOR, 0, 0, SPRITE_SIZE, SPRITE_SIZE, look.bracketArgb());
+            graphics.blitSprite(pipeline, INDICATOR, x, y, size, size, look.bracketArgb());
         }
-        graphics.pose().popMatrix();
-    }
-
-    static void drawIcon(GuiGraphicsExtractor graphics, int x, int y, boolean brackets, int argb) {
-        graphics.blitSprite(GuiPipeline.TEXTURED, brackets ? INDICATOR : CROSSHAIR, x, y, SPRITE_SIZE, SPRITE_SIZE, argb);
     }
 }

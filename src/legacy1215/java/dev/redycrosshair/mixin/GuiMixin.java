@@ -2,6 +2,7 @@ package dev.redycrosshair.mixin;
 
 import dev.redycrosshair.RedyCrosshairConfig;
 import dev.redycrosshair.RedyCrosshairTargeting;
+import dev.redycrosshair.TrueCenter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -45,6 +46,16 @@ abstract class GuiMixin {
         int height,
         Operation<Void> original
     ) {
+        boolean trueCenter = RedyCrosshairConfig.shouldUseTrueCenter();
+        if (trueCenter) {
+            var window = this.minecraft.getWindow();
+            int guiScale = (int)window.getGuiScale();
+            graphics.pose().pushPose();
+            graphics.pose().translate(
+                TrueCenter.offset(window.getWidth(), guiScale, x, width),
+                TrueCenter.offset(window.getHeight(), guiScale, y, height), 0.0F
+            );
+        }
         Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
         boolean redyActive = target != null;
         boolean criticalHit = redyActive
@@ -62,6 +73,9 @@ abstract class GuiMixin {
         }
         if (bracketsArgb != RedyCrosshairConfig.OFF) {
             graphics.blitSprite(selectedRenderType, REDYCROSSHAIR_INDICATOR, x + (width - 15) / 2, y + (height - 15) / 2, 15, 15, bracketsArgb);
+        }
+        if (trueCenter) {
+            graphics.pose().popPose();
         }
     }
 
