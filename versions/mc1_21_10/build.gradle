@@ -5,5 +5,5 @@ ext.impl_version = '1.0.8'
 ext.java_version = 21
 ext.modmenu_version = '16.0.1'
 ext.legacy_mappings = true
-ext.client_source_dirs = ['src/common/java', 'src/legacybase/java', 'src/iconbuttonrl/java', 'src/events/java', 'src/legacy1216/java']
+ext.client_source_dirs = ['src/common/java', 'src/classiccombat/java', 'src/legacybase/java', 'src/iconbuttonrl/java', 'src/events/java', 'src/legacy1216/java']
 apply from: rootProject.file('gradle/version.gradle')

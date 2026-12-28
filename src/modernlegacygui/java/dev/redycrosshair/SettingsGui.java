@@ -17,6 +17,13 @@ abstract class SettingsGui extends SettingsInput {
     }
 
     @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        if (minecraft.level == null || RedyCrosshairConfig.Option.SCENE.get() != 4) {
+            super.extractBackground(graphics, mouseX, mouseY, partialTick);
+        }
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         SettingsPanel panel = preparePanel(mouseX, mouseY);

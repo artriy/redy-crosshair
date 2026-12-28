@@ -1,30 +1,26 @@
 package dev.redycrosshair.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import dev.redycrosshair.CrosshairRenderer;
+import dev.redycrosshair.MinecraftCrosshairCanvas;
 import dev.redycrosshair.RedyCrosshairConfig;
-import dev.redycrosshair.RedyCrosshairTargeting;
 import dev.redycrosshair.TrueCenter;
+import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import org.spongepowered.asm.mixin.injection.Slice;
 
 @Mixin(Gui.class)
 abstract class GuiMixin {
-    private static final Identifier REDYCROSSHAIR_INDICATOR = Identifier.fromNamespaceAndPath(
-        "redycrosshair",
-        "crosshair_indicator"
-    );
-
     @Shadow @Final private Minecraft minecraft;
 
     @WrapOperation(
@@ -36,7 +32,7 @@ abstract class GuiMixin {
         ),
         require = 0
     )
-    private void redycrosshair$tintAttackableTarget(
+    private void redycrosshair$drawCrosshair(
         GuiGraphics graphics,
         RenderPipeline pipeline,
         Identifier sprite,
@@ -46,39 +42,43 @@ abstract class GuiMixin {
         int height,
         Operation<Void> original
     ) {
+        if (!RedyCrosshairConfig.enabled()) {
+            original.call(graphics, pipeline, sprite, x, y, width, height);
+            return;
+        }
         boolean trueCenter = RedyCrosshairConfig.shouldUseTrueCenter();
         if (trueCenter) {
-            var window = this.minecraft.getWindow();
-            int guiScale = window.getGuiScale();
             graphics.pose().pushMatrix();
-            graphics.pose().translate(
-                TrueCenter.offset(window.getWidth(), guiScale, x, width),
-                TrueCenter.offset(window.getHeight(), guiScale, y, height)
-            );
         }
-        Entity target = RedyCrosshairTargeting.attackableTarget(this.minecraft);
-        boolean redyActive = target != null;
-        boolean criticalHit = redyActive
-            && RedyCrosshairConfig.critColorEnabled()
-            && !this.minecraft.player.getMainHandItem().has(DataComponents.PIERCING_WEAPON)
-            && !this.minecraft.player.cannotAttackWithItem(this.minecraft.player.getMainHandItem(), 0)
-            && RedyCrosshairTargeting.canCriticalHit(this.minecraft, target);
-        int crosshairArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, false) : RedyCrosshairConfig.OFF;
-        int bracketsArgb = redyActive ? RedyCrosshairConfig.hudArgb(criticalHit, true) : RedyCrosshairConfig.OFF;
-        RenderPipeline selectedPipeline = RedyCrosshairConfig.shouldDisableBlending(redyActive)
-            ? RenderPipelines.GUI_TEXTURED
-            : pipeline;
-        if (crosshairArgb == RedyCrosshairConfig.OFF) {
-            original.call(graphics, selectedPipeline, sprite, x, y, width, height);
-        } else {
-            graphics.blitSprite(selectedPipeline, sprite, x, y, width, height, crosshairArgb);
-        }
-        if (bracketsArgb != RedyCrosshairConfig.OFF) {
-            graphics.blitSprite(selectedPipeline, REDYCROSSHAIR_INDICATOR, x + (width - 15) / 2, y + (height - 15) / 2, 15, 15, bracketsArgb);
-        }
-        if (trueCenter) {
-            graphics.pose().popMatrix();
+        try (var canvas = MinecraftCrosshairCanvas.begin(graphics)) {
+            if (trueCenter) {
+                var window = this.minecraft.getWindow();
+                int guiScale = window.getGuiScale();
+                graphics.pose().translate(
+                    TrueCenter.offset(window.getWidth(), guiScale, x, width),
+                    TrueCenter.offset(window.getHeight(), guiScale, y, height)
+                );
+            }
+            CrosshairRenderer.hud(canvas, this.minecraft, x, y, width);
+        } finally {
+            if (trueCenter) {
+                graphics.pose().popMatrix();
+            }
         }
     }
 
+    @ModifyExpressionValue(
+        method = "renderCrosshair",
+        slice = @Slice(from = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Options;attackIndicator()Lnet/minecraft/client/OptionInstance;"
+        )),
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;", ordinal = 0),
+        require = 0
+    )
+    private Object redycrosshair$attackIndicator(Object status) {
+        return status == AttackIndicatorStatus.CROSSHAIR && CrosshairRenderer.replaceIndicator(this.minecraft)
+            ? AttackIndicatorStatus.OFF
+            : status;
+    }
 }

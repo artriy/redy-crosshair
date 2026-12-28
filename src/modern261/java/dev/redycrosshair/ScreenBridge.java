@@ -7,6 +7,10 @@ public final class ScreenBridge {
     private ScreenBridge() {
     }
 
+    public static Screen current(Minecraft minecraft) {
+        return minecraft.screen;
+    }
+
     public static void set(Minecraft minecraft, Screen screen) {
         minecraft.setScreen(screen);
     }

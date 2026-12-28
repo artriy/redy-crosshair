@@ -45,6 +45,8 @@ final class ColorPicker {
     private void apply(boolean on, int rgb) {
         if (field.part.critical()) {
             setCritColorEnabled(true);
+        } else if (field.part.shield()) {
+            Option.SHIELD.set(1);
         }
         setPart(field.part, on, rgb);
         valid = true;

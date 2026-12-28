@@ -1,5 +1,6 @@
 package dev.redycrosshair.smoke;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
 import com.terraformersmc.modmenu.api.ModMenuApi;
 import net.fabricmc.loader.api.FabricLoader;
@@ -35,16 +36,37 @@ public final class SmokeChecks {
             requireMixin(Class.forName("net.minecraft.client.gui.screens.options.OptionsScreen"));
             Class.forName("dev.redycrosshair.RedyCrosshairIconButton");
             Class.forName("dev.redycrosshair.RedyCrosshairTargeting");
-            Class<?> config = Class.forName("dev.redycrosshair.RedyCrosshairConfig");
+            requireConfig(Class.forName("dev.redycrosshair.RedyCrosshairConfig"), loader);
+            return new Context(requireModMenuBridge(loader), outerVersion, implementationVersion, minecraftVersion);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Expected " + minecraftVersion + " runtime contract is missing", exception);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not read original configuration", exception);
+        }
+    }
+
+    private static void requireConfig(Class<?> config, FabricLoader loader) throws ReflectiveOperationException, IOException {
+        Path path = loader.getConfigDir().resolve("redycrosshair.properties");
+        boolean existing = Files.isRegularFile(path);
+        if (!existing) {
+            config.getMethod("save").invoke(null);
+        }
+        String original = Files.readString(path);
+        try {
+            if (existing) {
+                writeConfig(loader, "");
+                config.getMethod("load").invoke(null);
+            }
             requirePartConfig(config, loader);
             requireLegacyColorMigration(config, loader);
             requireDefaultBlending(config);
             requireEnabledConfig(config, loader);
             requireTrueCenter(config, loader);
             requireMalformedConfigRecovery(config, loader);
-            return new Context(requireModMenuBridge(loader), outerVersion, implementationVersion, minecraftVersion);
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Expected " + minecraftVersion + " runtime contract is missing", exception);
+            requirePresets(config, loader);
+        } finally {
+            writeConfig(loader, original);
+            config.getMethod("load").invoke(null);
         }
     }
 
@@ -53,16 +75,17 @@ public final class SmokeChecks {
         boolean critEnabled = (boolean)config.getMethod("critColorEnabled").invoke(null);
         if (critEnabled || !parts.is("CROSSHAIR", true, 0xFF0000) || !parts.is("BRACKETS", false, 0xFF0000)
             || !parts.is("CRIT_CROSSHAIR", true, 0x0080FF) || !parts.is("CRIT_BRACKETS", false, 0x0080FF)
-            || parts.hud(true, false) != 0xFFFF0000 || parts.hud(false, true) != 0) {
+            || !parts.is("NORMAL", false, 0xFFFFFF) || !parts.is("READY", false, 0x55FF55)
+            || !parts.is("SHIELD_CROSSHAIR", true, 0xFFAA00) || !parts.is("SHIELD_BRACKETS", false, 0xFFAA00)) {
             throw new IllegalStateException("Wrong default part colors");
         }
         config.getMethod("setCritColorEnabled", boolean.class).invoke(null, true);
         parts.set("BRACKETS", true, 0x00FF00);
         parts.set("CRIT_CROSSHAIR", false, 0x0080FF);
         parts.set("CRIT_BRACKETS", true, 0x123456);
-        if (parts.hud(false, false) != 0xFFFF0000 || parts.hud(false, true) != 0xFF00FF00
-            || parts.hud(true, false) != 0 || parts.hud(true, true) != 0xFF123456) {
-            throw new IllegalStateException("HUD did not use each part's own color");
+        if (!parts.is("CROSSHAIR", true, 0xFF0000) || !parts.is("BRACKETS", true, 0x00FF00)
+            || !parts.is("CRIT_CROSSHAIR", false, 0x0080FF) || !parts.is("CRIT_BRACKETS", true, 0x123456)) {
+            throw new IllegalStateException("Editing one part changed another part");
         }
         config.getMethod("save").invoke(null);
         Properties properties = loadProperties(loader);
@@ -98,6 +121,23 @@ public final class SmokeChecks {
             || !parts.is("CRIT_CROSSHAIR", true, 0x0080FF) || !parts.is("CRIT_BRACKETS", true, 0x0080FF)) {
             throw new IllegalStateException("Uncolored brackets were not migrated");
         }
+        writeConfig(loader, """
+            useIndicatorStyle=true
+            indicatorCustomColor=true
+            color=#123456
+            showBrackets=false
+            crosshairColor=#FF00FF
+            critTintCrosshair=false
+            critBracketsColor=#00FFFF
+            """);
+        config.getMethod("load").invoke(null);
+        if (!parts.is("CROSSHAIR", true, 0xFF00FF) || !parts.is("BRACKETS", false, 0x123456)
+            || !parts.is("CRIT_CROSSHAIR", false, 0x0080FF) || !parts.is("CRIT_BRACKETS", true, 0x00FFFF)
+            || !parts.is("NORMAL", false, 0xFFFFFF) || !parts.is("SHIELD_CROSSHAIR", true, 0xFFAA00)
+            || !parts.is("SHIELD_BRACKETS", false, 0xFFAA00) || !parts.is("READY", false, 0x55FF55)
+            || option("SHIELD") != 0 || option("SCALE") != 100 || option("INDICATOR") != 0 || option("TOGGLE_KEY") != -1) {
+            throw new IllegalStateException("Per-part settings did not override legacy settings independently");
+        }
         parts.reset();
         config.getMethod("save").invoke(null);
     }
@@ -127,10 +167,6 @@ public final class SmokeChecks {
 
         private void set(String name, boolean on, int rgb) throws ReflectiveOperationException {
             this.config.getMethod("setPart", this.part, boolean.class, int.class).invoke(null, part(name), on, rgb);
-        }
-
-        private int hud(boolean critical, boolean brackets) throws ReflectiveOperationException {
-            return (int)this.config.getMethod("hudArgb", boolean.class, boolean.class).invoke(null, critical, brackets);
         }
 
         private void reset() throws ReflectiveOperationException {
@@ -211,14 +247,137 @@ public final class SmokeChecks {
     }
 
     private static void requireMalformedConfigRecovery(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
-        Path path = loader.getConfigDir().resolve("redycrosshair.properties");
-        try {
-            Files.writeString(path, "color=" + '\\' + "u12");
-        } catch (IOException exception) {
-            throw new IllegalStateException("Could not write malformed configuration fixture", exception);
+        writeConfig(loader, """
+            scale=201
+            gap=-2
+            idleOpacity=abc
+            targets=9999999999999999999
+            shield=maybe
+            toggleKey=349
+            shieldCrosshairColor=#ZZZZZZ
+            opacity=65
+            ranged=true
+            """);
+        config.getMethod("load").invoke(null);
+        if (option("SCALE") != 100 || option("GAP") != 0 || option("IDLE_OPACITY") != 40
+            || option("TARGETS") != 0 || option("SHIELD") != 0 || option("TOGGLE_KEY") != -1
+            || !new Parts(config).is("SHIELD_CROSSHAIR", true, 0xFFAA00)
+            || option("OPACITY") != 65 || option("RANGED") != 1) {
+            throw new IllegalStateException("Malformed fields did not fall back independently");
         }
+        writeConfig(loader, "opacity=22\ncolor=" + '\\' + "u12");
         config.getMethod("load").invoke(null);
         config.getMethod("save").invoke(null);
+        if (!"65".equals(loadProperties(loader).getProperty("opacity")) || option("RANGED") != 1) {
+            throw new IllegalStateException("Unreadable configuration partially replaced active settings");
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object optionValue(String name) throws ClassNotFoundException {
+        return Enum.valueOf((Class)Class.forName("dev.redycrosshair.RedyCrosshairConfig$Option"), name);
+    }
+
+    private static int option(String name) throws ReflectiveOperationException {
+        Object option = optionValue(name);
+        return (int)option.getClass().getMethod("get").invoke(option);
+    }
+
+    private static void setOption(String name, int value) throws ReflectiveOperationException {
+        Object option = optionValue(name);
+        option.getClass().getMethod("set", int.class).invoke(option, value);
+    }
+
+    private static void requirePresets(Class<?> config, FabricLoader loader) throws ReflectiveOperationException {
+        Method copy = config.getMethod("exportPreset");
+        Method paste = config.getMethod("importPreset", String.class);
+        writeConfig(loader, """
+            enabled=true
+            critColorEnabled=true
+            disableBlending=false
+            disableBlendingOnlyWhileRedy=false
+            trueCenter=true
+            tintCrosshair=false
+            crosshairColor=#123456
+            showBrackets=true
+            bracketsColor=#090A0B
+            critTintCrosshair=false
+            critCrosshairColor=#AA00BB
+            critShowBrackets=true
+            critBracketsColor=#F0F0F0
+            tintNormal=true
+            normalColor=#000000
+            shieldTintCrosshair=false
+            shieldCrosshairColor=#112233
+            shieldShowBrackets=true
+            shieldBracketsColor=#EE3399
+            tintReady=true
+            readyColor=#FFFFFF
+            shield=true
+            scale=200
+            opacity=0
+            outline=true
+            bracketSize=50
+            gap=-1
+            bracketOpacity=76
+            targets=3
+            ignoreTeam=true
+            ignorePets=true
+            ignoreStands=true
+            indicator=4
+            matchColor=true
+            solidIndicator=true
+            indicatorOpacity=14
+            coach=true
+            sprintCue=true
+            ranged=true
+            smartVisibility=true
+            idleOpacity=7
+            hideContainers=true
+            toggleKey=key.keyboard.p
+            scene=3
+            """);
+        Properties expected = loadProperties(loader);
+        config.getMethod("load").invoke(null);
+        String code = (String)copy.invoke(null);
+        config.getMethod("save").invoke(null);
+        if (!loadProperties(loader).entrySet().containsAll(expected.entrySet())) {
+            throw new IllegalStateException("Saving lost configured colors or options");
+        }
+        config.getMethod("setEnabled", boolean.class).invoke(null, false);
+        setOption("TOGGLE_KEY", InputConstants.KEY_G);
+        setOption("SCENE", 4);
+        if (!code.equals(copy.invoke(null))) {
+            throw new IllegalStateException("Preset included the master switch, toggle key or preview scene");
+        }
+        writeConfig(loader, "enabled=false\ntoggleKey=key.keyboard.g\nscene=4\n");
+        config.getMethod("load").invoke(null);
+        String unchanged = (String)copy.invoke(null);
+        String truncated = code.substring(0, code.length() - 1);
+        String damaged = truncated + (code.endsWith("0") ? "1" : "0");
+        for (String invalid : new String[] {null, "", "not a preset", truncated, truncated + "Z", damaged,
+            code + "0", "X" + code.substring(1), code.repeat(10)}) {
+            if ((boolean)paste.invoke(null, invalid) || !unchanged.equals(copy.invoke(null))
+                || (boolean)config.getMethod("enabled").invoke(null) || option("TOGGLE_KEY") != InputConstants.KEY_G || option("SCENE") != 4) {
+                throw new IllegalStateException("Malformed preset was accepted or changed settings");
+            }
+        }
+        if (!(boolean)paste.invoke(null, "  " + code + "\n")
+            || option("GAP") != -1 || option("SCALE") != 200 || option("COACH") != 1 || option("RANGED") != 1
+            || !new Parts(config).is("SHIELD_CROSSHAIR", false, 0x112233)) {
+            throw new IllegalStateException("Preset did not restore parts and options");
+        }
+        expected.setProperty("enabled", "false");
+        expected.setProperty("toggleKey", "key.keyboard.g");
+        expected.setProperty("scene", "4");
+        config.getMethod("save").invoke(null);
+        if (!loadProperties(loader).entrySet().containsAll(expected.entrySet())) {
+            throw new IllegalStateException("Imported preset lost settings or changed local controls");
+        }
+        config.getMethod("load").invoke(null);
+        if (!code.equals(copy.invoke(null))) {
+            throw new IllegalStateException("Preset changed after saving and reloading");
+        }
     }
 
     static Properties loadProperties(FabricLoader loader) {

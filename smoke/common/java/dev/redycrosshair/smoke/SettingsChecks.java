@@ -85,6 +85,7 @@ final class SettingsChecks {
             });
             checks.snapshot("preview", false);
             checks.checkLayouts();
+            checks.checkFeatures();
             onClient(client, () -> {
                 checks.preview.onClose();
                 checks.requireSaved("closing after resize");
@@ -214,6 +215,144 @@ final class SettingsChecks {
         reopen("Configuring the normal preview");
     }
 
+    private void checkFeatures() throws Exception {
+        String[] pages = {"style", "targets", "combat", "setup"};
+        for (String page : pages) {
+            onClient(client, () -> {
+                click("redycrosshair.tab." + page);
+                click("redycrosshair.setting.scene");
+                switch (page) {
+                    case "style" -> {
+                        click("redycrosshair.part.normal");
+                        click("redycrosshair.color.yellow");
+                        back("redycrosshair.part.normal");
+                        expected.setProperty("tintNormal", "true");
+                        expected.setProperty("normalColor", "#FFFF55");
+                        enable("outline", "outline");
+                        slider("scale", "scale", 50, 200);
+                        slider("opacity", "opacity", 0, 100);
+                        slider("bracket_size", "bracketSize", 50, 200);
+                        slider("gap", "gap", -1, 8);
+                        slider("bracket_opacity", "bracketOpacity", 0, 100);
+                    }
+                    case "targets" -> {
+                        click("redycrosshair.setting.targets");
+                        expected.setProperty("targets", "1");
+                        enable("ignore_team", "ignoreTeam");
+                        enable("ignore_pets", "ignorePets");
+                        enable("ignore_stands", "ignoreStands");
+                        click("redycrosshair.part.shield_brackets");
+                        click("redycrosshair.color.aqua");
+                        back("redycrosshair.part.shield_brackets");
+                        click("redycrosshair.shield.off");
+                        click("redycrosshair.shield.on");
+                        click("redycrosshair.part.shield_brackets");
+                        requireHex("#55FFFF");
+                        back("redycrosshair.part.shield_brackets");
+                        expected.setProperty("shield", "true");
+                        expected.setProperty("shieldShowBrackets", "true");
+                        expected.setProperty("shieldBracketsColor", "#55FFFF");
+                    }
+                    case "combat" -> {
+                        enable("coach", "coach");
+                        enable("sprint_cue", "sprintCue");
+                        enable("ranged", "ranged");
+                        enable("match_color", "matchColor");
+                        enable("solid_indicator", "solidIndicator");
+                        slider("indicator_opacity", "indicatorOpacity", 0, 100);
+                        click("redycrosshair.part.ready");
+                        click("redycrosshair.color.green");
+                        back("redycrosshair.part.ready");
+                        expected.setProperty("tintReady", "true");
+                        expected.setProperty("readyColor", "#55FF55");
+                        for (int i = 0; i < 3; i++) {
+                            click("redycrosshair.setting.indicator");
+                        }
+                        expected.setProperty("indicator", "3");
+                    }
+                    case "setup" -> {
+                        enable("smart_visibility", "smartVisibility");
+                        enable("hide_containers", "hideContainers");
+                        slider("idle_opacity", "idleOpacity", 0, 100);
+                        click("redycrosshair.setting.toggle_key");
+                        SmokeInput.press(preview, InputConstants.KEY_U);
+                        click("redycrosshair.setting.toggle_key");
+                        SmokeInput.press(preview, InputConstants.KEY_ESCAPE);
+                        click("redycrosshair.setting.toggle_key");
+                        SmokeInput.press(preview, InputConstants.KEY_K);
+                        expected.setProperty("toggleKey", "key.keyboard.k");
+                        widget("redycrosshair.copy");
+                        widget("redycrosshair.paste");
+                    }
+                }
+                requireLayout(preview, page);
+                return null;
+            });
+            if (context.minecraftVersion().equals("26.4")) {
+                Thread.sleep(250);
+                capture(client, context.minecraftVersion() + "-" + page + ".png");
+            }
+        }
+        onClient(client, () -> {
+            expected.setProperty("scene", "4");
+            reopen("Changing styles, targets, combat and setup");
+            click("redycrosshair.setting.scene");
+            expected.setProperty("scene", "0");
+            click("redycrosshair.tab.style");
+            for (String control : List.of("scale", "bracket_size", "gap")) {
+                AbstractWidget slider = widget("redycrosshair.setting." + control);
+                clickAt(slider.getRight() - 1, slider.getY() + slider.getHeight() / 2.0, control);
+            }
+            expected.setProperty("scale", "200");
+            expected.setProperty("bracketSize", "200");
+            expected.setProperty("gap", "8");
+            click("redycrosshair.tab.combat");
+            return null;
+        });
+        if (context.minecraftVersion().equals("26.4")) {
+            Thread.sleep(250);
+            capture(client, "26.4-max-corners.png");
+        }
+        onClient(client, () -> {
+            click("redycrosshair.tab.style");
+            click("redycrosshair.part.normal");
+            requireHex("#FFFF55");
+            click("redycrosshair.off");
+            expected.setProperty("tintNormal", "false");
+            click("redycrosshair.tab.colors");
+            if (visible(WHEEL) != null) {
+                throw new IllegalStateException("Color picker stayed open over another page");
+            }
+            return null;
+        });
+        System.out.println("REDY_SETTINGS_FEATURES_OK sliders=drag,keyboard pages=style,targets,combat,setup key=bind,clear,rebind scenes=all");
+    }
+
+    private void enable(String control, String property) {
+        AbstractWidget button = widget("redycrosshair.setting." + control);
+        double y = button.getY() + button.getHeight() / 2.0;
+        clickAt(button.getX() + button.getWidth() * 0.25, y, control);
+        clickAt(button.getX() + button.getWidth() * 0.75, y, control);
+        expected.setProperty(property, "true");
+    }
+
+    private void slider(String name, String property, int min, int max) {
+        AbstractWidget button = widget("redycrosshair.setting." + name);
+        double y = button.getY() + button.getHeight() / 2.0;
+        if (!SmokeInput.down(preview, button.getX(), y)
+            || !SmokeInput.drag(preview, button.getRight() - 1, y, button.getWidth() - 1)) {
+            throw new IllegalStateException("Slider rejected drag: " + name);
+        }
+        SmokeInput.release(preview, button.getRight() - 1, y);
+        int value = min + Math.round((max - min) * 0.65f);
+        for (int i = max; i > value; i--) {
+            if (!SmokeInput.press(preview, InputConstants.KEY_LEFT)) {
+                throw new IllegalStateException("Slider rejected keyboard change: " + name);
+            }
+        }
+        expected.setProperty(property, Integer.toString(value));
+    }
+
     private void checkWheel() {
         click(CROSSHAIR);
         AbstractWidget wheel = widget(WHEEL);
@@ -325,6 +464,13 @@ final class SettingsChecks {
                     });
                 }
                 snapshot("preview-" + size, false);
+                onClient(client, () -> {
+                    for (String page : List.of("style", "targets", "combat", "setup", "colors")) {
+                        click("redycrosshair.tab." + page);
+                        requireLayout(preview, page + " " + size);
+                    }
+                    return null;
+                });
                 if (i < LAYOUTS.length - 1) {
                     onClient(client, () -> {
                         click(CRIT_CROSSHAIR);

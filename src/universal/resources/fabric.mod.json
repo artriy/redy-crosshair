@@ -3,7 +3,7 @@
   "id": "redycrosshair",
   "version": "${version}",
   "name": "Redy Crosshair",
-  "description": "Tints the active resource pack's crosshair when an entity can be hit.",
+  "description": "Customize your resource pack's crosshair, combat colors, charge indicators and practice hints.",
   "authors": ["artriy"],
   "contact": {
     "sources": "https://github.com/artriy/redy-crosshair",

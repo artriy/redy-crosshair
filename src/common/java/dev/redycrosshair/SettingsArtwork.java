@@ -1,5 +1,6 @@
 package dev.redycrosshair;
 
+import dev.redycrosshair.RedyCrosshairConfig.Option;
 import dev.redycrosshair.RedyCrosshairConfig.Part;
 import net.minecraft.network.chat.Component;
 
@@ -44,7 +45,7 @@ final class SettingsArtwork {
     private static final Font MONO = font("jetbrains-mono-450");
     private static final BufferedImage LOGO = image("icon");
     private static final BufferedImage[] SCENES = {image("settings/normal"), image("settings/target"), image("settings/critical")};
-    private static final String[] MOMENTS = {"moment.normal", "moment.target", "moment.critical"};
+    private static final BufferedImage[] BACKGROUNDS = {null, image("settings/snow"), image("settings/nether"), image("settings/cave")};
     private static final BufferedImage COLOR_WHEEL = colorWheel();
     private final Graphics2D g;
     private final SettingsPanel panel;
@@ -73,10 +74,8 @@ final class SettingsArtwork {
         try {
             art.header();
             art.previews();
-            art.colors();
-            if (picker == null) {
-                art.display();
-            } else {
+            art.settings(picker == null);
+            if (picker != null) {
                 art.picker(picker, value, cursor, anchor);
             }
             if (!enabled()) {
@@ -93,25 +92,205 @@ final class SettingsArtwork {
         box(166, 42, 868, 764, 13, GROUND);
         box(170, 46, 860, 756, 9, SURFACE);
         g.drawImage(LOGO, 185, 52, 64, 64, null);
-        text(title("title"), 249, 84, BOLD, 27, INK, 540);
+        text(title("title"), 249, 84, BOLD, 27, INK, 361);
+        option(SCENERY);
         segments(MASTER_OFF, MASTER_ON);
         close(CLOSE);
         box(198, 121, 804, 1, 0, DIVIDER);
+        for (SettingsControl tab : TABS) {
+            boolean selected = panel.page == tab.page;
+            if (panel.hovered == tab) {
+                box(tab.x, tab.y + 3, tab.width, tab.height - 6, 5, GROUP);
+            }
+            if (selected) {
+                box(tab.x + 5, tab.y + tab.height - 3, tab.width - 10, 3, 1, INK);
+            }
+            aligned(tab.label().getString(), tab.x + tab.width / 2, 144, selected ? BOLD : MEDIUM,
+                compact ? 21 : 18, selected ? INK : MUTED, tab.width - 16, 0.5);
+        }
     }
 
     private void previews() {
-        for (int i = 0; i < SCENES.length; i++) {
+        int scene = Option.SCENE.get();
+        for (int i = 0; i < panel.previews.length; i++) {
             int x = 198 + i * 272;
-            var card = round(x, 142, 260, 200, 8);
+            var card = round(x, 177, 260, 165, 8);
             g.setColor(GROUP);
             g.fill(card);
             g.setClip(card);
-            g.drawImage(SCENES[i], x, 142, 260, 152, null);
-            g.setClip(null);
-            text(title(MOMENTS[i]), x + 14, 318, BOLD, compact ? 21 : 18, INK, 234);
-            if (editing != null && i == (editing.part.critical() ? 2 : 1)) {
-                outline(x - 3, 139, 266, 206, 10, INK, 2);
+            if (scene == 4) {
+                g.setComposite(AlphaComposite.Clear);
+                g.fillRect(x, 177, 260, 117);
+                g.setComposite(AlphaComposite.SrcOver);
+            } else if (scene == 0) {
+                int photo = panel.page == Page.COMBAT ? 1 : i == 2 && panel.page == Page.TARGETS ? 1 : i;
+                g.drawImage(SCENES[photo], x, 177, x + 260, 294, 0, 30, 520, 264, null);
+            } else {
+                g.drawImage(BACKGROUNDS[scene], x, 177, 260, 117, null);
             }
+            g.setClip(null);
+            String label = switch (panel.previews[i]) {
+                case NORMAL -> "moment.normal";
+                case TARGET -> panel.page == Page.COMBAT ? "moment.charging" : "moment.target";
+                case CRITICAL -> "moment.critical";
+                case BLOCKING -> "moment.blocking";
+                case RECHARGING -> "moment.swung";
+                case READY -> "moment.ready";
+            };
+            text(title(label), x + 14, 318, BOLD, compact ? 21 : 18, INK, 234);
+            if (editing != null && i == (editing == NORMAL_COLOR ? 0 : editing.page == Page.COLORS && !editing.part.critical() ? 1 : 2)) {
+                outline(x - 3, 174, 266, 171, 10, INK, 2);
+            }
+        }
+    }
+
+    private void settings(boolean expanded) {
+        switch (panel.page) {
+            case COLORS -> {
+                colors();
+                if (expanded) {
+                    display();
+                }
+            }
+            case STYLE -> {
+                group(198, "appearance", "appearance.hint");
+                group(608, "scale", "scale.hint");
+                row(NORMAL_COLOR);
+                row(OUTLINE);
+                row(SCALE);
+                row(OPACITY);
+                if (expanded) {
+                    heading(title("row.brackets"), 198, 556, 172);
+                    text(title("brackets.hint"), 388, 556, BODY, compact ? 17 : 15, MUTED, 610);
+                    box(198, 580, 804, 132, 8, GROUP);
+                    box(463, 600, 1, 92, 0, SEPARATOR);
+                    box(734, 600, 1, 92, 0, SEPARATOR);
+                    sliderColumn(BRACKET_SIZE);
+                    sliderColumn(GAP);
+                    sliderColumn(BRACKET_OPACITY);
+                }
+            }
+            case TARGETS -> {
+                group(198, "targeting", "targeting.hint");
+                group(608, "shield", Option.SHIELD.on() ? "shield.hint" : "critical.disabled");
+                segments(SHIELD_OFF, SHIELD_ON);
+                row(TARGET_MODE);
+                row(IGNORE_TEAM);
+                row(SHIELD_CROSSHAIR);
+                row(SHIELD_BRACKETS);
+                if (expanded) {
+                    heading(title("exclusions"), 198, 556, 780);
+                    box(198, 580, 804, 132, 8, GROUP);
+                    box(214, 646, 772, 1, 0, SEPARATOR);
+                    row(IGNORE_PETS);
+                    row(IGNORE_STANDS);
+                }
+            }
+            case COMBAT -> {
+                group(198, "cooldown", "cooldown.hint");
+                group(608, "practice", "practice.hint");
+                row(INDICATOR);
+                row(READY_COLOR);
+                row(COACH);
+                row(SPRINT_CUE);
+                if (expanded) {
+                    heading(title("indicator.style"), 198, 566, 395);
+                    heading(title("indicator.extras"), 608, 566, 395);
+                    pair(198, 591);
+                    pair(608, 591);
+                    row(MATCH_COLOR);
+                    row(SOLID_INDICATOR);
+                    row(INDICATOR_OPACITY);
+                    row(RANGED);
+                }
+            }
+            case SETUP -> {
+                group(198, "visibility", "visibility.hint");
+                group(608, "shortcuts", "shortcuts.hint");
+                row(SMART_VISIBILITY);
+                row(IDLE_OPACITY);
+                row(HIDE_CONTAINERS);
+                row(TOGGLE_KEY);
+                heading(title("share"), 198, 556, 780);
+                box(198, 580, 804, 132, 8, GROUP);
+                text(title("share.hint"), 214, 604, MEDIUM, compact ? 18 : 16, INK, 772);
+                text(title("share.keeps"), 214, 627, BODY, compact ? 17 : 15, MUTED, 772);
+                action(COPY);
+                action(PASTE);
+            }
+        }
+    }
+
+    private void action(SettingsControl control) {
+        background(control, panel.hovered == control ? HOVER : CONTROL);
+        aligned(control.label().getString(), control.x + control.width / 2, control.y + control.height / 2,
+            BOLD, compact ? 19 : 17, INK, control.width - 24, 0.5);
+    }
+
+    private void group(int x, String label, String hint) {
+        heading(title(label), x, 371, label.equals("shield") ? 274 : 390);
+        text(title(hint), x, 396, BODY, compact ? 17 : 15, MUTED, 392);
+        pair(x, 418);
+    }
+
+    private void pair(int x, int y) {
+        box(x, y, 394, 112, 8, GROUP);
+        box(x + 16, y + 55.5, 362, 1, 0, SEPARATOR);
+    }
+
+    private void row(SettingsControl control) {
+        int x = control.x < 600 || control == IGNORE_PETS || control == IGNORE_STANDS ? 214 : 624;
+        String label = switch (control) {
+            case SHIELD_CROSSHAIR -> title("row.crosshair");
+            case SHIELD_BRACKETS -> title("row.brackets");
+            default -> control.label().getString();
+        };
+        text(label, x, control.y + 19, BOLD, compact ? 19 : 17, INK, control.x - x - 15);
+        if (control.part != null) {
+            field(control);
+        } else {
+            option(control);
+        }
+    }
+
+    private void sliderColumn(SettingsControl control) {
+        text(control.label().getString(), control.x, 620, BOLD, compact ? 20 : 18, INK, control.width);
+        option(control);
+    }
+
+    private void option(SettingsControl control) {
+        boolean hover = panel.hovered == control;
+        int x = control.x;
+        int y = control.y + control.height / 2;
+        int w = control.width;
+        String value = control.valueLabel().getString();
+        if (control.slider()) {
+            Option o = control.option;
+            double fraction = (o.get() - o.min) / (double)(o.max - o.min);
+            double filled = fraction * (w - 72);
+            box(x, y - 2, w - 72, 4, 2, HOVER);
+            box(x, y - 2, filled, 4, 2, INK);
+            disk(x + filled, y, hover ? 9 : 7.5, INK);
+            aligned(value, x + w, y, MEDIUM, compact ? 18 : 16, INK, 55, 1);
+        } else if (control.option.max == 1) {
+            boolean on = control.option.on();
+            background(control, hover ? HOVER : CONTROL);
+            int half = w / 2;
+            box(x + (on ? half : 3), y - 16, half - 3, 32, 3.5, INK);
+            aligned(title("master.off"), x + 29, y, on ? BODY : BOLD, compact ? 18 : 15, on ? SECONDARY : DARK, 44, 0.5);
+            aligned(title("master.on"), x + w - 29, y, on ? BOLD : BODY, compact ? 18 : 15, on ? DARK : SECONDARY, 44, 0.5);
+        } else if (control == TOGGLE_KEY) {
+            background(control, panel.binding ? INK : hover ? HOVER : CONTROL);
+            aligned(panel.binding ? title("capture") : value, x + w / 2, y, MEDIUM, compact ? 18 : 16, panel.binding ? DARK : INK, w - 14, 0.5);
+        } else {
+            background(control, hover ? HOVER : CONTROL);
+            if (control == SCENERY) {
+                line(SECONDARY, 1.6f, x + 12, y + 6, x + 19, y - 5, x + 24, y + 2, x + 28, y - 3, x + 34, y + 6, x + 12, y + 6);
+                disk(x + 31, y - 7, 2.5, SECONDARY);
+            }
+            int start = control == SCENERY ? 45 : 12;
+            text(value, x + start, y, MEDIUM, compact ? 19 : 16, INK, w - start - 31);
+            line(SECONDARY, 1.8f, x + w - 20, y - 5, x + w - 15, y, x + w - 20, y + 5);
         }
     }
 
@@ -122,8 +301,7 @@ final class SettingsArtwork {
         text(title(critColorEnabled() ? "critical.hint" : "critical.disabled"), 608, 396, BODY, compact ? 17 : 15, MUTED, 392);
         segments(CRITICAL_OFF, CRITICAL_ON);
         for (int x = 198; x <= 608; x += 410) {
-            box(x, 418, 394, 112, 8, GROUP);
-            box(x + 16, 473.5, 362, 1, 0, SEPARATOR);
+            pair(x, 418);
             line(SECONDARY, 2.4f, x + 18, 446, x + 34, 446);
             line(SECONDARY, 2.4f, x + 26, 438, x + 26, 454);
             for (int dx = -1; dx <= 1; dx += 2) {
@@ -146,7 +324,7 @@ final class SettingsArtwork {
         Part part = control.part;
         boolean open = editing == control;
         background(control, open || panel.hovered == control ? HOVER : CONTROL);
-        if (part.critical() && !critColorEnabled() && !open) {
+        if (control.inherits() && !open) {
             text(title("inherit"), x + 14, y, MEDIUM, compact ? 19 : 16, SECONDARY, 172);
         } else {
             if (partOn(part)) {
@@ -157,7 +335,7 @@ final class SettingsArtwork {
             } else {
                 off(x + 21, y);
             }
-            text(colorName(part).getString(), x + 40, y, MEDIUM, compact ? 19 : 16, INK, compact ? 145 : 85);
+            text(colorName(part).getString(), x + 40, y, MEDIUM, compact ? 19 : 16, INK, compact || !partOn(part) ? 145 : 85);
         }
         int sign = open ? -1 : 1;
         line(SECONDARY, 1.6f, x + 205, y - 2 * sign, x + 209.5, y + 2.5 * sign, x + 214, y - 2 * sign);
@@ -292,6 +470,30 @@ final class SettingsArtwork {
             hint = "wheel.hint";
         } else if (!enabled()) {
             hint = "disabled";
+        } else if (panel.binding) {
+            hint = "capture.hint";
+        } else if (panel.status != null) {
+            hint = panel.status;
+            if (hint.endsWith(".failed")) {
+                color = WARNING;
+            }
+        } else {
+            SettingsControl active = panel.hovered != null ? panel.hovered : panel.focused;
+            if (active != null) {
+                hint = switch (active) {
+                    case SCENERY -> "scene.hint";
+                    case NORMAL_COLOR -> "normal.hint";
+                    case COACH -> "coach.hint";
+                    case SPRINT_CUE -> "release.hint";
+                    case RANGED -> "ranged.hint";
+                    case READY_COLOR -> "ready.hint";
+                    case INDICATOR -> "mode.hint";
+                    case TOGGLE_KEY -> "capture.hint";
+                    case MATCH_COLOR -> "match.hint";
+                    case SOLID_INDICATOR -> "solid_indicator.hint";
+                    default -> active.slider() ? "slider.hint" : "saved";
+                };
+            }
         }
         text(title(hint), 225, 766, BODY, compact ? 18 : 15, color, 651);
         background(DONE, panel.hovered == DONE ? SECONDARY : INK);

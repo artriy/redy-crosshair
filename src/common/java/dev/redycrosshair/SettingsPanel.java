@@ -2,7 +2,8 @@ package dev.redycrosshair;
 
 import java.awt.image.BufferedImage;
 
-import static dev.redycrosshair.RedyCrosshairConfig.*;
+import static dev.redycrosshair.CrosshairLook.*;
+import static dev.redycrosshair.SettingsControl.Page;
 
 final class SettingsPanel {
     static final int WIDTH = 880;
@@ -13,13 +14,17 @@ final class SettingsPanel {
     final int top;
     final int width;
     final int height;
-    final int spriteSize;
-    final int previewY;
+    private final int baseSize;
+    int spriteSize;
+    int previewY;
     final CrosshairLook[] previews = new CrosshairLook[3];
     final SettingsTexture texture;
     final BufferedImage image;
     SettingsControl hovered;
     SettingsControl focused;
+    Page page;
+    boolean binding;
+    String status;
 
     SettingsPanel(int screenWidth, int screenHeight, double guiScale) {
         double scale = Math.min(2.0 / guiScale, Math.min(screenWidth / 928.0, screenHeight / 848.0));
@@ -27,8 +32,7 @@ final class SettingsPanel {
         height = (int)Math.round(HEIGHT * scale);
         left = (screenWidth - width) / 2;
         top = (screenHeight - height) / 2;
-        spriteSize = (int)Math.round(60 * scale);
-        previewY = y(218) - spriteSize / 2;
+        baseSize = (int)Math.round(60 * scale);
         image = new BufferedImage((int)Math.round(width * guiScale), (int)Math.round(height * guiScale), BufferedImage.TYPE_INT_ARGB);
         texture = new SettingsTexture(image.getWidth(), image.getHeight());
     }
@@ -46,14 +50,14 @@ final class SettingsPanel {
     }
 
     void refreshPreviews() {
-        previews[0] = shouldDisableBlending(false) ? new CrosshairLook(-1, false, -1, true) : CrosshairLook.VANILLA;
-        previews[1] = enabled() ? look(false) : CrosshairLook.VANILLA;
-        previews[2] = enabled() && critColorEnabled() ? look(true) : previews[1];
-    }
-
-    private static CrosshairLook look(boolean critical) {
-        int center = hudArgb(critical, false);
-        int brackets = hudArgb(critical, true);
-        return new CrosshairLook(center == OFF ? -1 : center, brackets != OFF, brackets, shouldDisableBlending(true));
+        previews[0] = page == Page.COMBAT ? RECHARGING : NORMAL;
+        previews[1] = TARGET;
+        previews[2] = switch (page) {
+            case TARGETS -> BLOCKING;
+            case COMBAT -> READY;
+            default -> CRITICAL;
+        };
+        spriteSize = CrosshairRenderer.previewSize(baseSize, y(289) - y(235), previews);
+        previewY = y(235) - spriteSize / 2;
     }
 }

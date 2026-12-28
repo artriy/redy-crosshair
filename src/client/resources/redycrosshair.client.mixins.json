@@ -2,7 +2,7 @@
   "required": false,
   "package": "dev.redycrosshair.mixin",
   "compatibilityLevel": "JAVA_${java_version}",
-  "client": ["GuiMixin", "OptionsScreenMixin", "PackRepositoryMixin"],
+  "client": ["GuiMixin", "KeyboardHandlerMixin", "OptionsScreenMixin", "PackRepositoryMixin", "PlayerMixin"],
   "injectors": {
     "defaultRequire": 0
   }

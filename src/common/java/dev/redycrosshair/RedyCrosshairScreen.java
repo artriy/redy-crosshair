@@ -18,6 +18,7 @@ public final class RedyCrosshairScreen extends SettingsGui {
     private final Screen parent;
     private final EnumMap<SettingsControl, AbstractWidget> widgets = new EnumMap<>(SettingsControl.class);
     private SettingsPanel panel;
+    private Page page = Page.COLORS;
     private ColorPicker picker;
     private EditBox valueField;
     private int anchor;
@@ -34,6 +35,7 @@ public final class RedyCrosshairScreen extends SettingsGui {
             panel.texture.close();
         }
         panel = new SettingsPanel(width, height, minecraft.getWindow().getGuiScale());
+        panel.page = page;
         String draft = picker == null ? null : valueField.getValue();
         for (SettingsControl control : ALL) {
             int x = panel.x(control.x);
@@ -72,9 +74,13 @@ public final class RedyCrosshairScreen extends SettingsGui {
 
     private MutableComponent narration(SettingsControl control) {
         MutableComponent label = control.label();
+        if (control.option != null) {
+            return Component.translatable("redycrosshair.narration_row", label,
+                panel.binding && control == TOGGLE_KEY ? Component.translatable("redycrosshair.capture") : control.valueLabel());
+        }
         if (control.part != null) {
             MutableComponent color = colorName(control.part);
-            if (control.part.critical() && !critColorEnabled()) {
+            if (control.inherits()) {
                 color = Component.translatable("redycrosshair.inherit");
             } else if (partOn(control.part)) {
                 color.append(" " + ColorPicker.hex(partRgb(control.part)));
@@ -84,6 +90,7 @@ public final class RedyCrosshairScreen extends SettingsGui {
         String row = switch (control) {
             case MASTER_ON, MASTER_OFF -> "title";
             case CRITICAL_ON, CRITICAL_OFF -> "critical";
+            case SHIELD_ON, SHIELD_OFF -> "shield";
             case NEVER, ON_TARGET, ALWAYS -> "row.solid";
             case DEFAULT, TRUE_CENTER -> "row.position";
             default -> null;
@@ -97,7 +104,8 @@ public final class RedyCrosshairScreen extends SettingsGui {
         if (control == WHEEL && picker != null) {
             label.append(" " + picker.value());
         }
-        return control.selected(editing()) ? Component.translatable("redycrosshair.narration_selected", label) : label;
+        boolean selected = control.tab() ? control.page == page : control.selected(editing());
+        return selected ? Component.translatable("redycrosshair.narration_selected", label) : label;
     }
 
     private SettingsControl editing() {
@@ -107,7 +115,7 @@ public final class RedyCrosshairScreen extends SettingsGui {
     private void refresh() {
         for (SettingsControl control : ALL) {
             AbstractWidget widget = widgets.get(control);
-            boolean visible = control.visible(picker != null);
+            boolean visible = control.visible(page, picker != null);
             show(widget, visible);
             widget.active = visible && control.available();
         }
@@ -117,6 +125,25 @@ public final class RedyCrosshairScreen extends SettingsGui {
     }
 
     private void activate(SettingsControl control) {
+        panel.status = null;
+        panel.binding = false;
+        if (control.tab()) {
+            picker = null;
+            panel.page = page = control.page;
+            refresh();
+            return;
+        }
+        if (control.option != null) {
+            if (control == TOGGLE_KEY) {
+                setDragging(false);
+                panel.binding = true;
+                setFocused(widgets.get(control));
+            } else {
+                adjust(control, 1);
+            }
+            refresh();
+            return;
+        }
         switch (control) {
             case CLOSE, DONE -> {
                 returnTo(parent);
@@ -134,6 +161,18 @@ public final class RedyCrosshairScreen extends SettingsGui {
                     picker = null;
                 }
             }
+            case SHIELD_OFF, SHIELD_ON -> {
+                Option.SHIELD.set(control == SHIELD_ON ? 1 : 0);
+                if (!Option.SHIELD.on() && picker != null && picker.field.part.shield()) {
+                    picker = null;
+                }
+            }
+            case COPY -> {
+                String preset = exportPreset();
+                minecraft.keyboardHandler.setClipboard(preset);
+                panel.status = preset.equals(minecraft.keyboardHandler.getClipboard()) ? "copied" : "copy.failed";
+            }
+            case PASTE -> panel.status = importPreset(minecraft.keyboardHandler.getClipboard()) ? "imported" : "import.failed";
             case NEVER, ON_TARGET, ALWAYS -> {
                 setDisableBlending(control != NEVER);
                 if (control != NEVER) {
@@ -145,7 +184,8 @@ public final class RedyCrosshairScreen extends SettingsGui {
                 closePicker();
                 return;
             }
-            case TARGET_CROSSHAIR, TARGET_BRACKETS, CRITICAL_CROSSHAIR, CRITICAL_BRACKETS -> {
+            case TARGET_CROSSHAIR, TARGET_BRACKETS, CRITICAL_CROSSHAIR, CRITICAL_BRACKETS,
+                 NORMAL_COLOR, SHIELD_CROSSHAIR, SHIELD_BRACKETS, READY_COLOR -> {
                 if (editing() == control) {
                     closePicker();
                     return;
@@ -180,6 +220,17 @@ public final class RedyCrosshairScreen extends SettingsGui {
         refresh();
     }
 
+    private void adjust(SettingsControl control, int direction) {
+        Option option = control.option;
+        int next = option.get() + direction;
+        if (control.slider()) {
+            next = Math.clamp(next, option.min, option.max);
+        } else {
+            next = Math.floorMod(next, option.max + 1);
+        }
+        option.set(next);
+    }
+
     private void selectValue() {
         setFocused(valueField);
         valueField.moveCursorToEnd(false);
@@ -208,6 +259,9 @@ public final class RedyCrosshairScreen extends SettingsGui {
         if (listener instanceof AbstractWidget widget && !widget.isActive()) {
             return;
         }
+        if (panel != null && listener != widgets.get(TOGGLE_KEY)) {
+            panel.binding = false;
+        }
         if (picker != null && valueField != null && valueField.isFocused() && listener != valueField) {
             if (listener == widgets.get(FORMAT) && !minecraft.getLastInputType().isKeyboard()) {
                 return;
@@ -221,6 +275,28 @@ public final class RedyCrosshairScreen extends SettingsGui {
 
     @Override
     protected boolean pickerKey(int key) {
+        if (panel.binding) {
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_BACKSPACE || key == InputConstants.KEY_DELETE) {
+                Option.TOGGLE_KEY.set(-1);
+            } else if (key > 0 && key <= Option.TOGGLE_KEY.max) {
+                Option.TOGGLE_KEY.set(key);
+            } else {
+                return true;
+            }
+            panel.binding = false;
+            refresh();
+            return true;
+        }
+        if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT) {
+            for (SettingsControl control : ALL) {
+                if (control.option != null && control != TOGGLE_KEY && widgets.get(control) == getFocused()) {
+                    panel.status = null;
+                    adjust(control, key == InputConstants.KEY_LEFT ? -1 : 1);
+                    refresh();
+                    return true;
+                }
+            }
+        }
         if (picker == null) {
             return false;
         }
@@ -257,12 +333,35 @@ public final class RedyCrosshairScreen extends SettingsGui {
 
     @Override
     protected boolean pickerPointer(double x, double y, boolean drag, boolean extend, boolean selectAll) {
+        GuiEventListener widget = drag ? getFocused() : getChildAt(x, y).orElse(null);
+        if (widget instanceof AbstractWidget button && button.isActive()) {
+            for (SettingsControl control : ALL) {
+                if (!drag && control.option != null && control.option.max == 1 && widgets.get(control) == button) {
+                    setFocused(button);
+                    panel.status = null;
+                    control.option.set(x < button.getX() + button.getWidth() / 2.0 ? 0 : 1);
+                    refresh();
+                    return true;
+                }
+                if (control.slider() && widgets.get(control) == button) {
+                    if (!drag) {
+                        setFocused(button);
+                        setDragging(true);
+                    }
+                    Option option = control.option;
+                    double width = button.getWidth() * (control.width - 72.0) / control.width;
+                    double ratio = Math.clamp((x - button.getX()) / width, 0, 1);
+                    option.set(option.min + (int)Math.round(ratio * (option.max - option.min)));
+                    refresh();
+                    return true;
+                }
+            }
+        }
         if (picker == null) {
             return false;
         }
         AbstractWidget wheel = widgets.get(WHEEL);
         AbstractWidget slider = widgets.get(BRIGHTNESS);
-        GuiEventListener widget = drag ? getFocused() : getChildAt(x, y).orElse(null);
         if (widget != valueField && widget != wheel && widget != slider) {
             return false;
         }
@@ -331,10 +430,10 @@ public final class RedyCrosshairScreen extends SettingsGui {
         boolean keyboard = minecraft.getLastInputType().isKeyboard();
         for (SettingsControl control : ALL) {
             AbstractWidget widget = widgets.get(control);
-            if (widget.isMouseOver(mouseX, mouseY)) {
+            if (widget.isActive() && widget.isMouseOver(mouseX, mouseY)) {
                 hovered = control;
             }
-            if (widget.isFocused() && (keyboard || control == VALUE)) {
+            if (widget.isActive() && widget.isFocused() && (keyboard || control == VALUE)) {
                 focused = control;
             }
         }
